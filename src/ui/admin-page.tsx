@@ -951,7 +951,7 @@ function TeamProfilesTab({
             {TOOL_OPTIONS.map((n) => (
               <Box key={n} xcss={checkboxCellStyles}>
                 <Checkbox
-                  label={<Code>{n}</Code> as any}
+                  label={n}
                   isChecked={!!allowed[n]}
                   onChange={(e: any) => {
                     const checked = e.target.checked;
