@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
+  Checkbox,
   Inline,
   Stack,
   Heading,
@@ -17,6 +18,7 @@ import {
   Form,
   FormSection,
   Label,
+  Select,
   Spinner,
   Lozenge,
   SectionMessage,
@@ -457,6 +459,270 @@ function BillingTab() {
   );
 }
 
+// ─── Custom Tools Tab ──────────────────────────────────────────────────────────
+
+function CustomToolsTab() {
+  const [tools, setTools] = useState<any[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  // Create form state
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [handlerType, setHandlerType] = useState<'confluence_page' | 'jira_filter'>('confluence_page');
+  const [pageId, setPageId] = useState('');
+  const [filterId, setFilterId] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    invoke<any[]>('listCustomTools').then(setTools).catch((e: any) => setErr(String(e?.message ?? e)));
+  }, [refreshKey]);
+
+  async function create() {
+    setCreating(true); setErr(null);
+    try {
+      const config = handlerType === 'confluence_page' ? { pageId } : { filterId };
+      await invoke('createCustomTool', { name, description, handlerType, config });
+      setName(''); setDescription(''); setPageId(''); setFilterId('');
+      setRefreshKey(k => k + 1);
+    } catch (e: any) { setErr(String(e?.message ?? e)); }
+    finally { setCreating(false); }
+  }
+
+  async function remove(id: string) {
+    try { await invoke('deleteCustomTool', { id }); setRefreshKey(k => k + 1); }
+    catch (e: any) { setErr(String(e?.message ?? e)); }
+  }
+
+  return (
+    <Stack space="space.300">
+      <Heading size="medium">Custom tools</Heading>
+      <SectionMessage appearance="discovery" title="Define your own MCP tools">
+        <Text>Custom tools let admins expose specific Confluence pages or saved Jira filters as named MCP tools. Available on Pro plan.</Text>
+      </SectionMessage>
+
+      {err && <SectionMessage appearance="error" title="Failed"><Text>{err}</Text></SectionMessage>}
+
+      <Heading size="small">Create a tool</Heading>
+      <Stack space="space.100">
+        <Inline space="space.100">
+          <Box xcss={{ width: '240px' }}>
+            <Label labelFor="ct-name">Tool name</Label>
+            <Textfield id="ct-name" placeholder="my_runbook" value={name} onChange={(e: any) => setName(e.target.value)} />
+          </Box>
+          <Box xcss={{ width: '320px' }}>
+            <Label labelFor="ct-desc">Description</Label>
+            <Textfield id="ct-desc" placeholder="What does this tool return?" value={description} onChange={(e: any) => setDescription(e.target.value)} />
+          </Box>
+        </Inline>
+        <Inline space="space.100">
+          <Box>
+            <Label labelFor="ct-type">Handler type</Label>
+            <Select
+              inputId="ct-type"
+              options={[
+                { label: 'Confluence page', value: 'confluence_page' },
+                { label: 'Jira filter',     value: 'jira_filter' },
+              ]}
+              value={{ label: handlerType === 'confluence_page' ? 'Confluence page' : 'Jira filter', value: handlerType }}
+              onChange={(opt: any) => setHandlerType(opt.value)}
+            />
+          </Box>
+          {handlerType === 'confluence_page' ? (
+            <Box xcss={{ width: '240px' }}>
+              <Label labelFor="ct-page">Page id</Label>
+              <Textfield id="ct-page" placeholder="123456" value={pageId} onChange={(e: any) => setPageId(e.target.value)} />
+            </Box>
+          ) : (
+            <Box xcss={{ width: '240px' }}>
+              <Label labelFor="ct-filter">Filter id</Label>
+              <Textfield id="ct-filter" placeholder="10101" value={filterId} onChange={(e: any) => setFilterId(e.target.value)} />
+            </Box>
+          )}
+        </Inline>
+        <Inline>
+          <LoadingButton
+            appearance="primary"
+            isLoading={creating}
+            isDisabled={!name || (handlerType === 'confluence_page' ? !pageId : !filterId)}
+            onClick={create}
+          >
+            Create tool
+          </LoadingButton>
+        </Inline>
+      </Stack>
+
+      <Heading size="small">Existing tools</Heading>
+      {tools === null
+        ? <Spinner />
+        : tools.length === 0
+          ? <Text>No custom tools yet.</Text>
+          : <DynamicTable
+              head={{ cells: [
+                { key: 'name', content: 'Name', isSortable: true },
+                { key: 'type', content: 'Type' },
+                { key: 'desc', content: 'Description' },
+                { key: 'action', content: '' },
+              ]}}
+              rows={tools.map((t: any) => ({
+                key: t.id,
+                cells: [
+                  { key: 'name', content: <Code>{t.name}</Code> },
+                  { key: 'type', content: t.handler_type },
+                  { key: 'desc', content: t.description ?? '—' },
+                  { key: 'action', content: <Button onClick={() => remove(t.id)}>Delete</Button> },
+                ],
+              }))}
+            />
+      }
+    </Stack>
+  );
+}
+
+// ─── Team Profiles Tab ─────────────────────────────────────────────────────────
+
+const TOOL_OPTIONS = [
+  'jira_search', 'jira_get_issue', 'jira_create_issue', 'jira_update_issue',
+  'jira_transition_issue', 'jira_add_comment',
+  'confluence_search', 'confluence_get_page', 'confluence_create_page',
+  'jsm_get_requests', 'jsm_get_request_details', 'jsm_create_request', 'jsm_add_comment_to_request',
+];
+
+function TeamProfilesTab() {
+  const [teams, setTeams] = useState<any[] | null>(null);
+  const [users, setUsers] = useState<any[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const [newName, setNewName] = useState('');
+  const [allowed, setAllowed] = useState<Record<string, boolean>>({});
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    Promise.all([
+      invoke<any[]>('listTeamProfiles'),
+      invoke<any[]>('listConnections'),
+    ]).then(([t, u]) => { setTeams(t); setUsers(u); })
+      .catch((e: any) => setErr(String(e?.message ?? e)));
+  }, [refreshKey]);
+
+  async function create() {
+    setCreating(true); setErr(null);
+    try {
+      const allowedToolNames = TOOL_OPTIONS.filter(n => allowed[n]);
+      await invoke('createTeamProfile', { name: newName, allowedToolNames });
+      setNewName(''); setAllowed({});
+      setRefreshKey(k => k + 1);
+    } catch (e: any) { setErr(String(e?.message ?? e)); }
+    finally { setCreating(false); }
+  }
+
+  async function remove(id: string) {
+    try { await invoke('deleteTeamProfile', { id }); setRefreshKey(k => k + 1); }
+    catch (e: any) { setErr(String(e?.message ?? e)); }
+  }
+
+  async function assignUser(atlassianId: string, teamId: string | null) {
+    try { await invoke('assignUserToTeam', { atlassianId, teamId }); setRefreshKey(k => k + 1); }
+    catch (e: any) { setErr(String(e?.message ?? e)); }
+  }
+
+  return (
+    <Stack space="space.300">
+      <Heading size="medium">Team profiles</Heading>
+      <SectionMessage appearance="discovery" title="Scope what each team can see">
+        <Text>A team profile picks which tools its members can see in their MCP client. Members with no team see everything their plan allows.</Text>
+      </SectionMessage>
+
+      {err && <SectionMessage appearance="error" title="Failed"><Text>{err}</Text></SectionMessage>}
+
+      <Heading size="small">Create a team</Heading>
+      <Stack space="space.100">
+        <Box xcss={{ width: '320px' }}>
+          <Label labelFor="tp-name">Team name</Label>
+          <Textfield id="tp-name" placeholder="Support engineers" value={newName} onChange={(e: any) => setNewName(e.target.value)} />
+        </Box>
+        <Text>Allowed tools:</Text>
+        <Inline shouldWrap space="space.100">
+          {TOOL_OPTIONS.map(n => (
+            <Checkbox
+              key={n}
+              label={n}
+              isChecked={!!allowed[n]}
+              onChange={(e: any) => {
+                const checked = e.target.checked;
+                setAllowed(prev => ({ ...prev, [n]: checked }));
+              }}
+            />
+          ))}
+        </Inline>
+        <Inline>
+          <LoadingButton
+            appearance="primary"
+            isLoading={creating}
+            isDisabled={!newName}
+            onClick={create}
+          >Create team</LoadingButton>
+        </Inline>
+      </Stack>
+
+      <Heading size="small">Existing teams</Heading>
+      {teams === null
+        ? <Spinner />
+        : teams.length === 0
+          ? <Text>No teams yet.</Text>
+          : <DynamicTable
+              head={{ cells: [
+                { key: 'name', content: 'Name', isSortable: true },
+                { key: 'tools', content: 'Allowed tools' },
+                { key: 'action', content: '' },
+              ]}}
+              rows={teams.map((t: any) => ({
+                key: t.id,
+                cells: [
+                  { key: 'name', content: t.name },
+                  { key: 'tools', content: (t.allowedToolNames ?? []).join(', ') },
+                  { key: 'action', content: <Button onClick={() => remove(t.id)}>Delete</Button> },
+                ],
+              }))}
+            />
+      }
+
+      <Heading size="small">Assign users to a team</Heading>
+      {users === null
+        ? <Spinner />
+        : users.length === 0
+          ? <Text>No users connected yet.</Text>
+          : <DynamicTable
+              head={{ cells: [
+                { key: 'user', content: 'User' },
+                { key: 'team', content: 'Team' },
+              ]}}
+              rows={users.map((u: any) => ({
+                key: u.id,
+                cells: [
+                  { key: 'user', content: u.display_name ?? u.atlassian_id },
+                  { key: 'team', content: (
+                    <Select
+                      options={[
+                        { label: '— none —', value: '' },
+                        ...((teams ?? []) as any[]).map((t: any) => ({ label: t.name, value: t.id })),
+                      ]}
+                      value={(() => {
+                        const t = (teams ?? []).find((tt: any) => tt.id === u.team_id);
+                        return { label: t?.name ?? '— none —', value: u.team_id ?? '' };
+                      })()}
+                      onChange={(opt: any) => assignUser(u.atlassian_id, opt.value || null)}
+                    />
+                  )},
+                ],
+              }))}
+            />
+      }
+    </Stack>
+  );
+}
+
 // ─── Root Admin Page ───────────────────────────────────────────────────────────
 
 export default function AdminPage() {
@@ -468,6 +734,8 @@ export default function AdminPage() {
         <TabList>
           <Tab>Dashboard</Tab>
           <Tab>Connect User</Tab>
+          <Tab>Custom Tools</Tab>
+          <Tab>Team Profiles</Tab>
           <Tab>Billing</Tab>
         </TabList>
         <TabPanel>
@@ -478,6 +746,16 @@ export default function AdminPage() {
         <TabPanel>
           <Box paddingBlockStart="space.300">
             <ConnectUserTab />
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box paddingBlockStart="space.300">
+            <CustomToolsTab />
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box paddingBlockStart="space.300">
+            <TeamProfilesTab />
           </Box>
         </TabPanel>
         <TabPanel>

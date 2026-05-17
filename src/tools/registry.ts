@@ -9,17 +9,18 @@ import { jiraAddCommentTool } from './jira/addComment';
 import { confluenceSearchTool } from './confluence/search';
 import { confluenceGetPageTool } from './confluence/getPage';
 import { confluenceCreatePageTool } from './confluence/createPage';
+import { jsmGetRequestsTool } from './jsm/getRequests';
+import { jsmGetRequestTool } from './jsm/getRequest';
+import { jsmCreateRequestTool } from './jsm/createRequest';
+import { jsmAddCommentTool } from './jsm/addComment';
+import { loadCustomTools, loadCustomTool } from '../customTools/registry';
+import { getTeamProfile } from '../storage/teamProfiles';
 
 export const BUILT_IN_TOOLS: ToolDefinition[] = [
-  jiraSearchTool,
-  jiraGetIssueTool,
-  jiraCreateIssueTool,
-  jiraUpdateIssueTool,
-  jiraTransitionIssueTool,
-  jiraAddCommentTool,
-  confluenceSearchTool,
-  confluenceGetPageTool,
-  confluenceCreatePageTool,
+  jiraSearchTool, jiraGetIssueTool, jiraCreateIssueTool, jiraUpdateIssueTool,
+  jiraTransitionIssueTool, jiraAddCommentTool,
+  confluenceSearchTool, confluenceGetPageTool, confluenceCreatePageTool,
+  jsmGetRequestsTool, jsmGetRequestTool, jsmCreateRequestTool, jsmAddCommentTool,
 ];
 
 const PLAN_ORDER = ['free', 'standard', 'pro', 'enterprise'];
@@ -29,9 +30,27 @@ function planAllows(userPlan: string, requiredPlan: string): boolean {
 }
 
 export async function getToolsForUser(user: UserContext): Promise<ToolDefinition[]> {
-  return BUILT_IN_TOOLS.filter(t => planAllows(user.plan, t.requiredPlan));
+  const builtIn = BUILT_IN_TOOLS.filter(t => planAllows(user.plan, t.requiredPlan));
+
+  let custom: ToolDefinition[] = [];
+  if (planAllows(user.plan, 'pro')) {
+    custom = (await loadCustomTools(user.installationId))
+      .filter(t => planAllows(user.plan, t.requiredPlan));
+  }
+
+  const merged = [...builtIn, ...custom];
+
+  if (user.teamId) {
+    const team = await getTeamProfile(user.installationId, user.teamId);
+    if (team && team.allowedToolNames.length > 0) {
+      return merged.filter(t => team.allowedToolNames.includes(t.name));
+    }
+  }
+  return merged;
 }
 
-export function findTool(name: string): ToolDefinition | undefined {
-  return BUILT_IN_TOOLS.find(t => t.name === name);
+export async function findTool(installationId: string, name: string): Promise<ToolDefinition | undefined> {
+  const builtIn = BUILT_IN_TOOLS.find(t => t.name === name);
+  if (builtIn) return builtIn;
+  return await loadCustomTool(installationId, name);
 }
