@@ -9,6 +9,10 @@ import { jiraAddCommentTool } from './jira/addComment';
 import { confluenceSearchTool } from './confluence/search';
 import { confluenceGetPageTool } from './confluence/getPage';
 import { confluenceCreatePageTool } from './confluence/createPage';
+import { jsmGetRequestsTool } from './jsm/getRequests';
+import { jsmGetRequestTool } from './jsm/getRequest';
+import { jsmCreateRequestTool } from './jsm/createRequest';
+import { jsmAddCommentTool } from './jsm/addComment';
 
 export const BUILT_IN_TOOLS: ToolDefinition[] = [
   jiraSearchTool,
@@ -20,6 +24,10 @@ export const BUILT_IN_TOOLS: ToolDefinition[] = [
   confluenceSearchTool,
   confluenceGetPageTool,
   confluenceCreatePageTool,
+  jsmGetRequestsTool,
+  jsmGetRequestTool,
+  jsmCreateRequestTool,
+  jsmAddCommentTool,
 ];
 
 const PLAN_ORDER = ['free', 'standard', 'pro', 'enterprise'];

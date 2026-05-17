@@ -60,4 +60,12 @@ describe('tools/registry', () => {
     const names = BUILT_IN_TOOLS.map(t => t.name);
     expect(new Set(names).size).toBe(names.length);
   });
+
+  it('exposes the 4 JSM tools to standard tier', async () => {
+    const user = { id: 'u', installationId: 'i', plan: 'standard' as const };
+    const names = (await getToolsForUser(user)).map(t => t.name);
+    for (const w of ['jsm_get_requests', 'jsm_get_request_details', 'jsm_create_request', 'jsm_add_comment_to_request']) {
+      expect(names).toContain(w);
+    }
+  });
 });
