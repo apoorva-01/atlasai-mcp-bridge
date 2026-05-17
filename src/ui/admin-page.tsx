@@ -21,7 +21,7 @@ import {
   Lozenge,
   SectionMessage,
   DynamicTable,
-  useProductContext,
+  xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
@@ -36,6 +36,7 @@ interface PublicConnection {
   email: string | null;
   plan_tier: PlanTier;
   created_at: string;
+  last_active: string | null;
 }
 
 interface JiraUser {
@@ -53,6 +54,36 @@ interface LicenseStatus {
   cachedPlan: PlanTier | null;
 }
 
+interface DashboardStats {
+  totalUsers: number;
+  callsLast24h: number;
+  topToolLast24h: string | null;
+  errorRateLast24h: number;
+}
+
+// ─── Tier data ────────────────────────────────────────────────────────────────
+
+const TIERS = [
+  { id: 'free',       name: 'Free',       price: '$0',              features: ['Read tools only', '100 calls/hour'] },
+  { id: 'standard',  name: 'Standard',   price: '$8 / user / mo',  features: ['+ Write tools', '+ Custom fields', '1000 calls/hour'] },
+  { id: 'pro',       name: 'Pro',        price: '$18 / user / mo', features: ['+ Audit log UI', '+ Team profiles', 'Unlimited calls'] },
+  { id: 'enterprise',name: 'Enterprise', price: 'from $500 / mo',  features: ['+ SLA & support', '+ Data Center (roadmap)', 'Unlimited calls'] },
+];
+
+// ─── Styles ───────────────────────────────────────────────────────────────────
+
+const metricCardStyle = xcss({
+  borderRadius: 'radius.medium',
+});
+
+const tierCardStyle = xcss({
+  borderRadius: 'radius.medium',
+});
+
+const tierCardHighlightStyle = xcss({
+  borderRadius: 'radius.medium',
+});
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function planAppearance(p: PlanTier): 'default' | 'inprogress' | 'success' | 'new' {
@@ -62,16 +93,69 @@ function planAppearance(p: PlanTier): 'default' | 'inprogress' | 'success' | 'ne
   return 'default';
 }
 
+function formatRelative(ts: string | null): string {
+  if (!ts) return '—';
+  const diff = Date.now() - new Date(ts).getTime();
+  const mins = Math.floor(diff / 60_000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
+}
+
+// ─── Metric Card ──────────────────────────────────────────────────────────────
+
+function MetricCard({ label, value }: { label: string; value: string }) {
+  return (
+    <Box
+      backgroundColor="elevation.surface.sunken"
+      padding="space.200"
+      xcss={metricCardStyle}
+    >
+      <Stack space="space.050">
+        <Text>{label.toUpperCase()}</Text>
+        <Heading as="h3">{value}</Heading>
+      </Stack>
+    </Box>
+  );
+}
+
 // ─── Dashboard Tab ─────────────────────────────────────────────────────────────
 
-function DashboardTab() {
+function DashboardTab({ onSwitchToConnect }: { onSwitchToConnect: () => void }) {
+  const [stats, setStats] = useState<DashboardStats | null>(null);
   const [conns, setConns] = useState<PublicConnection[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [disconnecting, setDisconnecting] = useState<string | null>(null);
 
   useEffect(() => {
-    invoke<PublicConnection[]>('listConnections')
-      .then(setConns)
-      .catch((e: any) => setErr(String(e?.message ?? e)));
+    (async () => {
+      try {
+        const [s, c] = await Promise.all([
+          invoke<DashboardStats>('getDashboardStats'),
+          invoke<PublicConnection[]>('listConnections'),
+        ]);
+        setStats(s);
+        setConns(c);
+      } catch (e: any) {
+        setErr(String(e?.message ?? e));
+      }
+    })();
+  }, [refreshKey]);
+
+  const handleDisconnect = useCallback(async (atlassianId: string) => {
+    setDisconnecting(atlassianId);
+    try {
+      await invoke('disconnectUser', { atlassianId });
+      setRefreshKey((k) => k + 1);
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    } finally {
+      setDisconnecting(null);
+    }
   }, []);
 
   if (err) {
@@ -82,17 +166,13 @@ function DashboardTab() {
     );
   }
 
-  if (!conns) {
+  if (!conns || !stats) {
     return (
       <Inline space="space.100" alignBlock="center">
         <Spinner size="small" />
-        <Text>Loading connections…</Text>
+        <Text>Loading…</Text>
       </Inline>
     );
-  }
-
-  if (conns.length === 0) {
-    return <Text>No users connected yet. Open the Connect User tab to add one.</Text>;
   }
 
   const head = {
@@ -101,6 +181,8 @@ function DashboardTab() {
       { key: 'email', content: 'Email' },
       { key: 'plan', content: 'Plan' },
       { key: 'connected', content: 'Connected', isSortable: true },
+      { key: 'last_active', content: 'Last active' },
+      { key: 'actions', content: '' },
     ],
   };
 
@@ -117,24 +199,48 @@ function DashboardTab() {
           </Lozenge>
         ),
       },
+      { key: 'connected', content: new Date(c.created_at).toLocaleString() },
+      { key: 'last_active', content: formatRelative(c.last_active) },
       {
-        key: 'connected',
-        content: new Date(c.created_at).toLocaleString(),
+        key: 'actions',
+        content: (
+          <LoadingButton
+            appearance="subtle"
+            isLoading={disconnecting === c.atlassian_id}
+            onClick={() => handleDisconnect(c.atlassian_id)}
+          >
+            Disconnect
+          </LoadingButton>
+        ),
       },
     ],
   }));
 
   return (
-    <Stack space="space.200">
+    <Stack space="space.300">
+      <Inline space="space.200" shouldWrap>
+        <MetricCard label="Connected users" value={String(stats.totalUsers)} />
+        <MetricCard label="Calls (24h)" value={String(stats.callsLast24h)} />
+        <MetricCard label="Top tool" value={stats.topToolLast24h ?? '—'} />
+        <MetricCard label="Error rate" value={`${stats.errorRateLast24h.toFixed(1)}%`} />
+      </Inline>
+
       <Heading as="h3">Connected users ({conns.length})</Heading>
-      <DynamicTable
-        head={head}
-        rows={rows}
-        defaultSortKey="connected"
-        defaultSortOrder="DESC"
-        rowsPerPage={10}
-        defaultPage={1}
-      />
+
+      {conns.length === 0 ? (
+        <SectionMessage appearance="discovery" title="No users connected yet">
+          <Button onClick={onSwitchToConnect}>Connect a user</Button>
+        </SectionMessage>
+      ) : (
+        <DynamicTable
+          head={head}
+          rows={rows}
+          defaultSortKey="connected"
+          defaultSortOrder="DESC"
+          rowsPerPage={10}
+          defaultPage={1}
+        />
+      )}
     </Stack>
   );
 }
@@ -216,7 +322,6 @@ function ConnectUserTab() {
 
   return (
     <Stack space="space.300">
-      <Heading as="h3">Search Jira Users</Heading>
       <Form onSubmit={handleSearch}>
         <FormSection>
           <Label labelFor="user-search">Search by name or email</Label>
@@ -293,30 +398,51 @@ function BillingTab() {
   }
 
   return (
-    <Stack space="space.300">
-      <Heading as="h3">Subscription & Billing</Heading>
-
-      <Stack space="space.100">
-        <Inline space="space.100" alignBlock="center">
-          <Text>Plan:</Text>
-          <Lozenge appearance={planAppearance(status.plan)}>{status.plan.toUpperCase()}</Lozenge>
-        </Inline>
-
-        <Inline space="space.100" alignBlock="center">
-          <Text>License active:</Text>
-          <Lozenge appearance={status.active ? 'success' : 'removed'}>
-            {status.active ? 'YES' : 'NO'}
-          </Lozenge>
-        </Inline>
-
-        {status.type && (
-          <Text>Type: {status.type}</Text>
-        )}
-
+    <Stack space="space.400">
+      <Inline space="space.100" alignBlock="center">
+        <Text>Current plan:</Text>
+        <Lozenge appearance={planAppearance(status.plan)}>{status.plan.toUpperCase()}</Lozenge>
+        <Lozenge appearance={status.active ? 'success' : 'removed'}>
+          {status.active ? 'Active' : 'Inactive'}
+        </Lozenge>
         {status.trialEndDate && (
-          <Text>Trial ends: {new Date(status.trialEndDate).toLocaleDateString()}</Text>
+          <Text>Trial ends {new Date(status.trialEndDate).toLocaleDateString()}</Text>
         )}
-      </Stack>
+      </Inline>
+
+      <Inline space="space.200" shouldWrap>
+        {TIERS.map((tier) => {
+          const isCurrent = tier.id === status.plan;
+          return (
+            <Box
+              key={tier.id}
+              backgroundColor={isCurrent ? 'elevation.surface.raised' : 'elevation.surface.sunken'}
+              padding="space.300"
+              xcss={isCurrent ? tierCardHighlightStyle : tierCardStyle}
+            >
+              <Stack space="space.150">
+                <Inline space="space.100" alignBlock="center">
+                  <Heading as="h4">{tier.name}</Heading>
+                  {isCurrent && <Lozenge appearance="success">Current</Lozenge>}
+                </Inline>
+                <Text>{tier.price}</Text>
+                <Stack space="space.050">
+                  {tier.features.map((f) => (
+                    <Text key={f}>• {f}</Text>
+                  ))}
+                </Stack>
+                {!isCurrent && (
+                  <Link href="https://marketplace.atlassian.com" openNewTab>
+                    {TIERS.indexOf(tier) > TIERS.findIndex((t) => t.id === status.plan)
+                      ? 'Upgrade'
+                      : 'Downgrade'}
+                  </Link>
+                )}
+              </Stack>
+            </Box>
+          );
+        })}
+      </Inline>
 
       <SectionMessage appearance="information" title="Manage subscription">
         <Text>
@@ -334,33 +460,32 @@ function BillingTab() {
 // ─── Root Admin Page ───────────────────────────────────────────────────────────
 
 export default function AdminPage() {
+  const [selected, setSelected] = useState(0);
+
   return (
     <Box padding="space.400">
-      <Stack space="space.400">
-        <Heading as="h2">AtlasAI MCP Bridge — Admin</Heading>
-        <Tabs id="admin-tabs">
-          <TabList>
-            <Tab>Dashboard</Tab>
-            <Tab>Connect User</Tab>
-            <Tab>Billing</Tab>
-          </TabList>
-          <TabPanel>
-            <Box paddingBlockStart="space.300">
-              <DashboardTab />
-            </Box>
-          </TabPanel>
-          <TabPanel>
-            <Box paddingBlockStart="space.300">
-              <ConnectUserTab />
-            </Box>
-          </TabPanel>
-          <TabPanel>
-            <Box paddingBlockStart="space.300">
-              <BillingTab />
-            </Box>
-          </TabPanel>
-        </Tabs>
-      </Stack>
+      <Tabs id="admin-tabs" selected={selected} onChange={setSelected}>
+        <TabList>
+          <Tab>Dashboard</Tab>
+          <Tab>Connect User</Tab>
+          <Tab>Billing</Tab>
+        </TabList>
+        <TabPanel>
+          <Box paddingBlockStart="space.300">
+            <DashboardTab onSwitchToConnect={() => setSelected(1)} />
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box paddingBlockStart="space.300">
+            <ConnectUserTab />
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box paddingBlockStart="space.300">
+            <BillingTab />
+          </Box>
+        </TabPanel>
+      </Tabs>
     </Box>
   );
 }

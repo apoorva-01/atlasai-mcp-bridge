@@ -7,8 +7,10 @@ import {
   createUserConnection,
   listPublicUserConnections,
   findUserConnectionByAtlassianId,
+  deactivateUserConnection,
   ensureTables,
 } from '../storage/userConnections';
+import { getAuditStats } from '../storage/auditLog';
 import { resolvePlanFromLicense, ForgeLicense } from '../billing/license';
 import { setCachedPlan, getCachedPlan } from '../billing/planCache';
 
@@ -88,6 +90,33 @@ resolver.define('connectUser', async ({ payload, context }) => {
   );
 
   return { token, expiry };
+});
+
+resolver.define('getDashboardStats', async () => {
+  if (!tablesEnsured) tablesEnsured = ensureTables();
+  await tablesEnsured;
+  await requireAdmin();
+  const [connections, stats] = await Promise.all([
+    listPublicUserConnections(),
+    getAuditStats(),
+  ]);
+  return {
+    totalUsers: connections.length,
+    ...stats,
+  };
+});
+
+resolver.define('disconnectUser', async ({ payload }) => {
+  if (!tablesEnsured) tablesEnsured = ensureTables();
+  await tablesEnsured;
+  await requireAdmin();
+  const { atlassianId } = payload as { atlassianId: string };
+  const existing = await findUserConnectionByAtlassianId(atlassianId);
+  if (existing) {
+    await kvs.delete(`user_token:${existing.token_hash}`);
+  }
+  await deactivateUserConnection(atlassianId);
+  return { ok: true };
 });
 
 resolver.define('getLicenseStatus', async ({ context }) => {
