@@ -1,0 +1,137 @@
+import { handler } from '../../src/webtrigger/mcpEndpoint';
+import { kvs } from '@forge/kvs';
+import { signToken } from '../../src/auth/tokenManager';
+
+const SECRET = 'test-secret';
+process.env.MCP_TOKEN_SECRET = SECRET;
+
+function makeEvent(body: any, token?: string, queryToken?: string) {
+  return {
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+    queryParameters: queryToken ? { token: [queryToken] } : {},
+    body: typeof body === 'string' ? body : JSON.stringify(body)
+  };
+}
+
+describe('mcpEndpoint.handler', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  test('returns 401 when no token provided', async () => {
+    const res = await handler(makeEvent({ jsonrpc: '2.0', id: 1, method: 'tools/list' }));
+    expect(res.statusCode).toBe(401);
+  });
+
+  test('returns 401 when token invalid', async () => {
+    const res = await handler(makeEvent({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, 'bogus'));
+    expect(res.statusCode).toBe(401);
+  });
+
+  test('accepts token from query parameter as well as bearer', async () => {
+    const token = signToken({
+      userId: 'u', installationId: 'i', plan: 'free',
+      expiry: Date.now() + 60_000
+    }, SECRET);
+    (kvs.get as jest.Mock)
+      .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(0);
+
+    const res = await handler(makeEvent(
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
+      undefined, token
+    ));
+    expect(res.statusCode).toBe(200);
+  });
+
+  test('initialize returns serverInfo and protocolVersion', async () => {
+    const token = signToken({
+      userId: 'u', installationId: 'i', plan: 'free',
+      expiry: Date.now() + 60_000
+    }, SECRET);
+    (kvs.get as jest.Mock)
+      .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(0);
+
+    const res = await handler(makeEvent(
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }, token
+    ));
+    const body = JSON.parse(res.body);
+    expect(body.result.protocolVersion).toBe('2024-11-05');
+    expect(body.result.serverInfo.name).toBe('atlasai-mcp-bridge');
+    expect(body.result.capabilities.tools).toBeDefined();
+  });
+
+  test('tools/list returns the 4 MVP tools', async () => {
+    const token = signToken({
+      userId: 'u', installationId: 'i', plan: 'free',
+      expiry: Date.now() + 60_000
+    }, SECRET);
+    (kvs.get as jest.Mock)
+      .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(0);
+
+    const res = await handler(makeEvent(
+      { jsonrpc: '2.0', id: 2, method: 'tools/list' }, token
+    ));
+    const body = JSON.parse(res.body);
+    const names = body.result.tools.map((t: any) => t.name);
+    expect(names).toEqual(
+      expect.arrayContaining(['jira_search', 'jira_get_issue', 'confluence_search', 'confluence_get_page'])
+    );
+  });
+
+  test('returns 429 when rate-limited', async () => {
+    const token = signToken({
+      userId: 'u', installationId: 'i', plan: 'free',
+      expiry: Date.now() + 60_000
+    }, SECRET);
+    (kvs.get as jest.Mock)
+      .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(100);
+
+    const res = await handler(makeEvent(
+      { jsonrpc: '2.0', id: 3, method: 'tools/list' }, token
+    ));
+    expect(res.statusCode).toBe(429);
+  });
+
+  test('tools/call routes to registered handler', async () => {
+    const token = signToken({
+      userId: 'u', installationId: 'i', plan: 'free',
+      expiry: Date.now() + 60_000
+    }, SECRET);
+    (kvs.get as jest.Mock)
+      .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(0);
+
+    const api = require('@forge/api').default;
+    (api.asApp as jest.Mock).mockReturnValue({
+      requestJira: jest.fn().mockResolvedValue({
+        json: () => Promise.resolve({ issues: [] })
+      })
+    });
+
+    const res = await handler(makeEvent(
+      { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'jira_search', arguments: { query: 'foo' } } },
+      token
+    ));
+    const body = JSON.parse(res.body);
+    expect(body.result.content[0].text).toContain('No issues found');
+  });
+
+  test('tools/call returns error for unknown tool', async () => {
+    const token = signToken({
+      userId: 'u', installationId: 'i', plan: 'free',
+      expiry: Date.now() + 60_000
+    }, SECRET);
+    (kvs.get as jest.Mock)
+      .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(0);
+
+    const res = await handler(makeEvent(
+      { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'nope', arguments: {} } },
+      token
+    ));
+    const body = JSON.parse(res.body);
+    expect(body.error.message).toMatch(/unknown tool/i);
+  });
+});

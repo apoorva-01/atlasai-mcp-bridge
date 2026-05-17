@@ -1,0 +1,69 @@
+import { resolveUserFromToken } from '../auth/userContext';
+import { checkRateLimit } from '../storage/rateLimiter';
+import { findTool, getToolsForUser } from '../tools/registry';
+import { mcpResult, mcpError, parseRequest, HttpResponse } from './mcpProtocol';
+
+interface WebtriggerEvent {
+  headers: Record<string, string | string[] | undefined>;
+  queryParameters?: Record<string, string[] | undefined>;
+  body: string;
+}
+
+function extractToken(event: WebtriggerEvent): string | null {
+  const auth = event.headers.authorization ?? event.headers.Authorization;
+  const authStr = Array.isArray(auth) ? auth[0] : auth;
+  if (authStr && authStr.toLowerCase().startsWith('bearer ')) {
+    return authStr.slice(7).trim();
+  }
+  const q = event.queryParameters?.token?.[0];
+  return q ?? null;
+}
+
+export async function handler(event: WebtriggerEvent): Promise<HttpResponse> {
+  const secret = process.env.MCP_TOKEN_SECRET ?? 'unset-secret-fail-closed';
+  const token = extractToken(event);
+  if (!token) return mcpError(401, 'Missing token');
+
+  const user = await resolveUserFromToken(token, secret);
+  if (!user) return mcpError(401, 'Invalid or expired token');
+
+  const allowed = await checkRateLimit(user.id, user.plan);
+  if (!allowed) return mcpError(429, 'Rate limit exceeded');
+
+  const req = parseRequest(event.body);
+  if (!req) return mcpError(400, 'Malformed JSON-RPC request');
+
+  switch (req.method) {
+    case 'initialize':
+      return mcpResult(req.id, {
+        protocolVersion: '2024-11-05',
+        capabilities: { tools: {} },
+        serverInfo: { name: 'atlasai-mcp-bridge', version: '0.1.0' }
+      });
+
+    case 'tools/list': {
+      const tools = await getToolsForUser(user);
+      return mcpResult(req.id, {
+        tools: tools.map(t => ({
+          name: t.name,
+          description: t.description,
+          inputSchema: t.inputSchema
+        }))
+      });
+    }
+
+    case 'tools/call': {
+      const params = req.params as { name?: string; arguments?: unknown };
+      const name = params?.name;
+      const args = params?.arguments ?? {};
+      if (typeof name !== 'string') return mcpError(400, 'tools/call requires params.name', req.id);
+      const tool = findTool(name);
+      if (!tool) return mcpError(404, `Unknown tool: ${name}`, req.id);
+      const result = await tool.handler(args, user);
+      return mcpResult(req.id, result);
+    }
+
+    default:
+      return mcpError(404, `Unknown method: ${req.method}`, req.id);
+  }
+}
