@@ -13,6 +13,12 @@ import {
 import { getAuditStats } from '../storage/auditLog';
 import { resolvePlanFromLicense, ForgeLicense } from '../billing/license';
 import { setCachedPlan, getCachedPlan } from '../billing/planCache';
+import {
+  createCustomTool, listCustomTools, deleteCustomTool,
+} from '../storage/customTools';
+import {
+  createTeamProfile, listTeamProfiles, deleteTeamProfile, setUserTeam,
+} from '../storage/teamProfiles';
 
 const resolver = new Resolver();
 const TOKEN_TTL_MS = 30 * 24 * 3_600_000;
@@ -31,6 +37,14 @@ async function requireAdmin(): Promise<void> {
   if (have !== true) {
     throw new Error('Admin permission required');
   }
+}
+
+function requireInstallationId(context: any): string {
+  const ari = context.installContext;
+  if (typeof ari !== 'string' || !ari.startsWith('ari:cloud:jira::site/')) {
+    throw new Error('Cannot resolve installation context');
+  }
+  return ari.replace('ari:cloud:jira::site/', '');
 }
 
 resolver.define('listConnections', async () => {
@@ -57,11 +71,7 @@ resolver.define('connectUser', async ({ payload, context }) => {
     displayName: string;
     email: string;
   };
-  const ari = (context as any).installContext;
-  if (typeof ari !== 'string' || !ari.startsWith('ari:cloud:jira::site/')) {
-    throw new Error('Cannot resolve installation context — refusing to issue token');
-  }
-  const installationId = ari.replace('ari:cloud:jira::site/', '');
+  const installationId = requireInstallationId(context as any);
   const SECRET = getTokenSecret();
 
   const expiry = Date.now() + TOKEN_TTL_MS;
@@ -140,6 +150,71 @@ resolver.define('getLicenseStatus', async ({ context }) => {
     trialEndDate: license?.trialEndDate ?? null,
     cachedPlan: installationId ? await getCachedPlan(installationId) : null,
   };
+});
+
+resolver.define('listCustomTools', async ({ context }) => {
+  await requireAdmin();
+  return await listCustomTools(requireInstallationId(context));
+});
+
+resolver.define('createCustomTool', async ({ payload, context }) => {
+  await requireAdmin();
+  const p = payload as {
+    name: string; description?: string;
+    handlerType: 'confluence_page' | 'jira_filter';
+    config: Record<string, unknown>;
+    requiredPlan?: 'free' | 'standard' | 'pro' | 'enterprise';
+  };
+  if (!/^[a-z][a-z0-9_]{2,63}$/.test(p.name)) {
+    throw new Error('name must be 3-64 chars: lowercase, digits, underscore; start with a letter');
+  }
+  const id = await createCustomTool({
+    installationId: requireInstallationId(context),
+    name: p.name,
+    description: p.description,
+    handlerType: p.handlerType,
+    configJson: JSON.stringify(p.config ?? {}),
+    requiredPlan: p.requiredPlan ?? 'pro',
+  });
+  return { id };
+});
+
+resolver.define('deleteCustomTool', async ({ payload, context }) => {
+  await requireAdmin();
+  const { id } = payload as { id: string };
+  await deleteCustomTool(requireInstallationId(context), id);
+  return { ok: true };
+});
+
+resolver.define('listTeamProfiles', async ({ context }) => {
+  await requireAdmin();
+  return await listTeamProfiles(requireInstallationId(context));
+});
+
+resolver.define('createTeamProfile', async ({ payload, context }) => {
+  await requireAdmin();
+  const { name, allowedToolNames } = payload as { name: string; allowedToolNames: string[] };
+  if (!name || name.length > 128) throw new Error('name required (≤128 chars)');
+  const id = await createTeamProfile({
+    installationId: requireInstallationId(context),
+    name,
+    allowedToolNames: Array.isArray(allowedToolNames) ? allowedToolNames : [],
+  });
+  return { id };
+});
+
+resolver.define('deleteTeamProfile', async ({ payload, context }) => {
+  await requireAdmin();
+  const { id } = payload as { id: string };
+  await deleteTeamProfile(requireInstallationId(context), id);
+  return { ok: true };
+});
+
+resolver.define('assignUserToTeam', async ({ payload }) => {
+  await requireAdmin();
+  const { atlassianId, teamId } = payload as { atlassianId: string; teamId: string | null };
+  await setUserTeam(atlassianId, teamId);
+  return { ok: true };
 });
 
 export const handler = resolver.getDefinitions();
