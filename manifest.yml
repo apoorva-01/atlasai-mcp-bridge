@@ -33,6 +33,8 @@ permissions:
     - read:page:confluence
     - read:space:confluence
     - write:page:confluence
+    - read:servicedesk-request
+    - write:servicedesk-request
     - storage:app
   external:
     fetch:
