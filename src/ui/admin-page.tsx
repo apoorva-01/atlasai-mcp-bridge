@@ -17,6 +17,7 @@ import {
   Form,
   FormSection,
   Label,
+  Select,
   Spinner,
   Lozenge,
   SectionMessage,
@@ -457,6 +458,126 @@ function BillingTab() {
   );
 }
 
+// ─── Custom Tools Tab ──────────────────────────────────────────────────────────
+
+function CustomToolsTab() {
+  const [tools, setTools] = useState<any[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  // Create form state
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [handlerType, setHandlerType] = useState<'confluence_page' | 'jira_filter'>('confluence_page');
+  const [pageId, setPageId] = useState('');
+  const [filterId, setFilterId] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    invoke<any[]>('listCustomTools').then(setTools).catch((e: any) => setErr(String(e?.message ?? e)));
+  }, [refreshKey]);
+
+  async function create() {
+    setCreating(true); setErr(null);
+    try {
+      const config = handlerType === 'confluence_page' ? { pageId } : { filterId };
+      await invoke('createCustomTool', { name, description, handlerType, config });
+      setName(''); setDescription(''); setPageId(''); setFilterId('');
+      setRefreshKey(k => k + 1);
+    } catch (e: any) { setErr(String(e?.message ?? e)); }
+    finally { setCreating(false); }
+  }
+
+  async function remove(id: string) {
+    try { await invoke('deleteCustomTool', { id }); setRefreshKey(k => k + 1); }
+    catch (e: any) { setErr(String(e?.message ?? e)); }
+  }
+
+  return (
+    <Stack space="space.300">
+      <Heading size="medium">Custom tools</Heading>
+      <SectionMessage appearance="discovery" title="Define your own MCP tools">
+        <Text>Custom tools let admins expose specific Confluence pages or saved Jira filters as named MCP tools. Available on Pro plan.</Text>
+      </SectionMessage>
+
+      {err && <SectionMessage appearance="error" title="Failed"><Text>{err}</Text></SectionMessage>}
+
+      <Heading size="small">Create a tool</Heading>
+      <Stack space="space.100">
+        <Inline space="space.100">
+          <Box xcss={{ width: '240px' }}>
+            <Label labelFor="ct-name">Tool name</Label>
+            <Textfield id="ct-name" placeholder="my_runbook" value={name} onChange={(e: any) => setName(e.target.value)} />
+          </Box>
+          <Box xcss={{ width: '320px' }}>
+            <Label labelFor="ct-desc">Description</Label>
+            <Textfield id="ct-desc" placeholder="What does this tool return?" value={description} onChange={(e: any) => setDescription(e.target.value)} />
+          </Box>
+        </Inline>
+        <Inline space="space.100">
+          <Box>
+            <Label labelFor="ct-type">Handler type</Label>
+            <Select
+              inputId="ct-type"
+              options={[
+                { label: 'Confluence page', value: 'confluence_page' },
+                { label: 'Jira filter',     value: 'jira_filter' },
+              ]}
+              value={{ label: handlerType === 'confluence_page' ? 'Confluence page' : 'Jira filter', value: handlerType }}
+              onChange={(opt: any) => setHandlerType(opt.value)}
+            />
+          </Box>
+          {handlerType === 'confluence_page' ? (
+            <Box xcss={{ width: '240px' }}>
+              <Label labelFor="ct-page">Page id</Label>
+              <Textfield id="ct-page" placeholder="123456" value={pageId} onChange={(e: any) => setPageId(e.target.value)} />
+            </Box>
+          ) : (
+            <Box xcss={{ width: '240px' }}>
+              <Label labelFor="ct-filter">Filter id</Label>
+              <Textfield id="ct-filter" placeholder="10101" value={filterId} onChange={(e: any) => setFilterId(e.target.value)} />
+            </Box>
+          )}
+        </Inline>
+        <Inline>
+          <LoadingButton
+            appearance="primary"
+            isLoading={creating}
+            isDisabled={!name || (handlerType === 'confluence_page' ? !pageId : !filterId)}
+            onClick={create}
+          >
+            Create tool
+          </LoadingButton>
+        </Inline>
+      </Stack>
+
+      <Heading size="small">Existing tools</Heading>
+      {tools === null
+        ? <Spinner />
+        : tools.length === 0
+          ? <Text>No custom tools yet.</Text>
+          : <DynamicTable
+              head={{ cells: [
+                { key: 'name', content: 'Name', isSortable: true },
+                { key: 'type', content: 'Type' },
+                { key: 'desc', content: 'Description' },
+                { key: 'action', content: '' },
+              ]}}
+              rows={tools.map((t: any) => ({
+                key: t.id,
+                cells: [
+                  { key: 'name', content: <Code>{t.name}</Code> },
+                  { key: 'type', content: t.handler_type },
+                  { key: 'desc', content: t.description ?? '—' },
+                  { key: 'action', content: <Button onClick={() => remove(t.id)}>Delete</Button> },
+                ],
+              }))}
+            />
+      }
+    </Stack>
+  );
+}
+
 // ─── Root Admin Page ───────────────────────────────────────────────────────────
 
 export default function AdminPage() {
@@ -468,6 +589,7 @@ export default function AdminPage() {
         <TabList>
           <Tab>Dashboard</Tab>
           <Tab>Connect User</Tab>
+          <Tab>Custom Tools</Tab>
           <Tab>Billing</Tab>
         </TabList>
         <TabPanel>
@@ -478,6 +600,11 @@ export default function AdminPage() {
         <TabPanel>
           <Box paddingBlockStart="space.300">
             <ConnectUserTab />
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box paddingBlockStart="space.300">
+            <CustomToolsTab />
           </Box>
         </TabPanel>
         <TabPanel>
