@@ -1,8 +1,15 @@
 import { getToolsForUser, BUILT_IN_TOOLS } from '../../src/tools/registry';
 import { UserContext } from '../../src/auth/userContext';
+import * as teamProfiles from '../../src/storage/teamProfiles';
+
+jest.mock('../../src/storage/teamProfiles');
 
 describe('tools/registry', () => {
-  const freeUser: UserContext = { id: 'u', installationId: 'i', plan: 'free' };
+  const freeUser: UserContext = { id: 'u', installationId: 'i', plan: 'free', teamId: null };
+
+  beforeEach(() => {
+    (teamProfiles.getTeamProfile as jest.Mock).mockResolvedValue(null);
+  });
 
   test('BUILT_IN_TOOLS includes the 4 MVP tools', () => {
     const names = BUILT_IN_TOOLS.map(t => t.name);
@@ -41,7 +48,7 @@ describe('tools/registry', () => {
   });
 
   it('exposes all 5 write tools to standard tier', async () => {
-    const user = { id: 'u', installationId: 'i', plan: 'standard' as const };
+    const user = { id: 'u', installationId: 'i', plan: 'standard' as const, teamId: null };
     const names = (await getToolsForUser(user)).map(t => t.name);
     for (const w of ['jira_create_issue', 'jira_update_issue', 'jira_transition_issue', 'jira_add_comment', 'confluence_create_page']) {
       expect(names).toContain(w);
@@ -49,7 +56,7 @@ describe('tools/registry', () => {
   });
 
   it('hides write tools from free tier', async () => {
-    const user = { id: 'u', installationId: 'i', plan: 'free' as const };
+    const user = { id: 'u', installationId: 'i', plan: 'free' as const, teamId: null };
     const names = (await getToolsForUser(user)).map(t => t.name);
     for (const w of ['jira_create_issue', 'jira_update_issue', 'jira_transition_issue', 'jira_add_comment', 'confluence_create_page']) {
       expect(names).not.toContain(w);
@@ -62,10 +69,20 @@ describe('tools/registry', () => {
   });
 
   it('exposes the 4 JSM tools to standard tier', async () => {
-    const user = { id: 'u', installationId: 'i', plan: 'standard' as const };
+    const user = { id: 'u', installationId: 'i', plan: 'standard' as const, teamId: null };
     const names = (await getToolsForUser(user)).map(t => t.name);
     for (const w of ['jsm_get_requests', 'jsm_get_request_details', 'jsm_create_request', 'jsm_add_comment_to_request']) {
       expect(names).toContain(w);
     }
+  });
+
+  it('team profile filters merged tools down to the allowed list', async () => {
+    (teamProfiles.getTeamProfile as jest.Mock).mockResolvedValueOnce({
+      id: 'team-1', installationId: 'i', name: 'Support',
+      allowedToolNames: ['jira_search'], createdAt: 0,
+    });
+    const user = { id: 'u', installationId: 'i', plan: 'pro' as const, teamId: 'team-1' };
+    const tools = await getToolsForUser(user);
+    expect(tools.map(t => t.name)).toEqual(['jira_search']);
   });
 });

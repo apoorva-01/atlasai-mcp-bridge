@@ -2,7 +2,7 @@ import api from '@forge/api';
 import { jiraGetIssue, jiraGetIssueTool } from '../../../src/tools/jira/getIssue';
 
 describe('jira_get_issue', () => {
-  const user = { id: 'u', installationId: 'i', plan: 'free' as const };
+  const user = { id: 'u', installationId: 'i', plan: 'free' as const, teamId: null };
   beforeEach(() => jest.clearAllMocks());
 
   test('tool descriptor', () => {

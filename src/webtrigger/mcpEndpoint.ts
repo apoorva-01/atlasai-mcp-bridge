@@ -75,7 +75,7 @@ export async function handler(event: WebtriggerEvent): Promise<HttpResponse> {
       const name = params?.name;
       const args = params?.arguments ?? {};
       if (typeof name !== 'string') return mcpError(400, 'tools/call requires params.name', req.id);
-      const tool = findTool(name);
+      const tool = await findTool(user.installationId, name);
       if (!tool) return mcpError(404, `Unknown tool: ${name}`, req.id);
 
       const PLAN_ORDER = ['free', 'standard', 'pro', 'enterprise'];

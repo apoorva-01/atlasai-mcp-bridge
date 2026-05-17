@@ -1,11 +1,13 @@
 import { kvs } from '@forge/kvs';
 import { verifyToken, hashToken } from './tokenManager';
 import { getCachedPlan, PlanTier } from '../billing/planCache';
+import { findUserConnectionByAtlassianId } from '../storage/userConnections';
 
 export interface UserContext {
   id: string;
   installationId: string;
   plan: PlanTier;
+  teamId: string | null;
 }
 
 export async function resolveUserFromToken(
@@ -22,9 +24,13 @@ export async function resolveUserFromToken(
   // Why: token has a 30-day TTL; upgrades/downgrades must take effect immediately.
   const installationPlan = await getCachedPlan(payload.installationId);
 
+  const conn = await findUserConnectionByAtlassianId(payload.userId);
+  const teamId = conn?.team_id ?? null;
+
   return {
     id: payload.userId,
     installationId: payload.installationId,
     plan: installationPlan ?? payload.plan,
+    teamId,
   };
 }

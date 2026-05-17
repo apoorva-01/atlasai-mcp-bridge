@@ -6,7 +6,7 @@ jest.mock('@forge/api', () => ({
   default: { asApp: () => ({ requestConfluence: mockRequestConfluence }) },
   route: (s: TemplateStringsArray, ...v: any[]) => s.reduce((a, x, i) => a + x + (v[i] ?? ''), ''),
 }));
-const user = { id: 'u', installationId: 'i', plan: 'pro' as const };
+const user = { id: 'u', installationId: 'i', plan: 'pro' as const, teamId: null };
 beforeEach(() => mockRequestConfluence.mockReset());
 
 it('fetches the configured page id and returns its title + body text', async () => {

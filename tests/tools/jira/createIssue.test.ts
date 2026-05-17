@@ -8,7 +8,7 @@ jest.mock('@forge/api', () => ({
     strings.reduce((acc, s, i) => acc + s + (vals[i] ?? ''), '')
 }));
 
-const user = { id: 'u1', installationId: 'i1', plan: 'standard' as const };
+const user = { id: 'u1', installationId: 'i1', plan: 'standard' as const, teamId: null };
 
 beforeEach(() => mockRequestJira.mockReset());
 
