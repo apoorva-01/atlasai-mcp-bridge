@@ -72,6 +72,17 @@ export async function ensureTables(): Promise<void> {
     .enqueue('v008_add_team_id_index', `
       CREATE INDEX IF NOT EXISTS idx_team ON user_connections (team_id)
     `)
+    .enqueue('v009_create_oauth_clients', `
+      CREATE TABLE IF NOT EXISTS oauth_clients (
+        client_id          VARCHAR(64)  PRIMARY KEY,
+        client_secret_hash VARCHAR(64),
+        client_name        VARCHAR(256) NOT NULL,
+        redirect_uris_json TEXT         NOT NULL,
+        installation_id    VARCHAR(64)  NOT NULL,
+        created_at         BIGINT       NOT NULL,
+        INDEX (installation_id)
+      )
+    `)
     .run();
 }
 
