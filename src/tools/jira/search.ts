@@ -22,8 +22,9 @@ export async function jiraSearch(
     jql = `project = ${input.projectKey} AND (${jql})`;
   }
 
-  const url = `/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&maxResults=${max}&fields=summary,status,assignee,priority`;
-  const res = await api.asApp().requestJira(route`${url}` as any);
+  const res = await api.asApp().requestJira(
+    route`/rest/api/3/search/jql?jql=${jql}&maxResults=${max}&fields=summary,status,assignee,priority` as any
+  );
   const data: any = await res.json();
 
   if (!Array.isArray(data.issues)) {

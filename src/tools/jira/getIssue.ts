@@ -7,8 +7,9 @@ export async function jiraGetIssue(
   input: { issueKey: string },
   _user: UserContext
 ): Promise<ToolResult> {
-  const url = `/rest/api/3/issue/${encodeURIComponent(input.issueKey)}?expand=${encodeURIComponent('renderedFields')}`;
-  const res = await api.asApp().requestJira(route`${url}` as any);
+  const res = await api.asApp().requestJira(
+    route`/rest/api/3/issue/${input.issueKey}?expand=renderedFields` as any
+  );
   const data: any = await res.json();
 
   if (!data.key) {

@@ -26,8 +26,8 @@ describe('confluence_search', () => {
     const result = await confluenceSearch({ query: 'VPN setup' }, user);
 
     const url = mockRequest.mock.calls[0][0];
-    expect(decodeURIComponent(url)).toContain('text~"VPN setup"');
-    expect(decodeURIComponent(url)).toContain('AND type=page');
+    expect(url).toContain('text~"VPN setup"');
+    expect(url).toContain('AND type=page');
     expect(result.content[0].text).toContain('Onboarding');
     expect(result.content[0].text).toContain('Engineering');
   });
@@ -49,7 +49,7 @@ describe('confluence_search', () => {
     (api.asApp as jest.Mock).mockReturnValue({ requestConfluence: mockRequest });
 
     await confluenceSearch({ query: 'a\\b' }, user);
-    const url = decodeURIComponent(mockRequest.mock.calls[0][0]);
+    const url = mockRequest.mock.calls[0][0];
     expect(url).toContain('text~"a\\\\b"');
   });
 });

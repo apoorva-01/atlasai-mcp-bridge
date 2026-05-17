@@ -7,8 +7,9 @@ export async function confluenceGetPage(
   input: { pageId: string },
   _user: UserContext
 ): Promise<ToolResult> {
-  const url = `/wiki/api/v2/pages/${encodeURIComponent(input.pageId)}?body-format=storage`;
-  const res = await api.asApp().requestConfluence(route`${url}` as any);
+  const res = await api.asApp().requestConfluence(
+    route`/wiki/api/v2/pages/${input.pageId}?body-format=storage` as any
+  );
   const data: any = await res.json();
 
   if (!data.id) {

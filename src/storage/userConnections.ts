@@ -1,9 +1,46 @@
 // NOTE: @forge/sql v3 does NOT expose a tagged-template SQL API.
 // The real surface is sql.prepare(query).bindParams(...args).execute()
 // and sql.executeRaw(query) for parameterless queries.
-import { sql } from '@forge/sql';
+import sql, { migrationRunner } from '@forge/sql';
 import { randomUUID } from 'crypto';
 import { UserConnectionRow, PublicUserConnection } from './schema';
+
+export async function ensureTables(): Promise<void> {
+  await migrationRunner
+    .enqueue('v001_create_user_connections', `
+      CREATE TABLE IF NOT EXISTS user_connections (
+        id              VARCHAR(36)  PRIMARY KEY,
+        atlassian_id    VARCHAR(128) NOT NULL,
+        display_name    VARCHAR(256),
+        email           VARCHAR(256),
+        token_hash      VARCHAR(64)  NOT NULL,
+        token_expiry    BIGINT       NOT NULL,
+        plan_tier       VARCHAR(16)  NOT NULL DEFAULT 'free',
+        team_id         VARCHAR(36),
+        is_active       TINYINT(1)   NOT NULL DEFAULT 1,
+        created_at      BIGINT       NOT NULL,
+        last_active     BIGINT,
+        UNIQUE (atlassian_id),
+        INDEX (token_hash),
+        INDEX (is_active)
+      )
+    `)
+    .enqueue('v002_create_audit_log', `
+      CREATE TABLE IF NOT EXISTS audit_log (
+        id             VARCHAR(36)  PRIMARY KEY,
+        user_id        VARCHAR(128) NOT NULL,
+        tool_name      VARCHAR(128),
+        mcp_method     VARCHAR(64)  NOT NULL,
+        input_summary  TEXT,
+        result_status  VARCHAR(16),
+        duration_ms    INT,
+        created_at     BIGINT       NOT NULL,
+        INDEX (user_id, created_at),
+        INDEX (created_at)
+      )
+    `)
+    .run();
+}
 
 export async function createUserConnection(args: {
   atlassianId: string;

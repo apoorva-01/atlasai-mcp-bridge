@@ -7,10 +7,13 @@ import {
   createUserConnection,
   listPublicUserConnections,
   findUserConnectionByAtlassianId,
+  ensureTables,
 } from '../storage/userConnections';
 
 const resolver = new Resolver();
 const TOKEN_TTL_MS = 30 * 24 * 3_600_000;
+
+let tablesEnsured: Promise<void> | null = null;
 
 async function requireAdmin(): Promise<void> {
   const res = await api.asUser().requestJira(
@@ -27,6 +30,8 @@ async function requireAdmin(): Promise<void> {
 }
 
 resolver.define('listConnections', async () => {
+  if (!tablesEnsured) tablesEnsured = ensureTables();
+  await tablesEnsured;
   await requireAdmin();
   return await listPublicUserConnections();
 });

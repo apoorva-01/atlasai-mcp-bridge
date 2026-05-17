@@ -2,6 +2,9 @@ modules:
   webtrigger:
     - key: mcp-endpoint
       function: mcpEndpoint
+  sql:
+    - key: default
+      engine: mysql
   jira:globalPage:
     - key: atlasai-admin
       resource: admin-ui

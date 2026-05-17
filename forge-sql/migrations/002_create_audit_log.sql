@@ -6,7 +6,8 @@ CREATE TABLE audit_log (
   input_summary  TEXT,
   result_status  VARCHAR(16),
   duration_ms    INT,
-  created_at     BIGINT       NOT NULL,
-  INDEX idx_user_created (user_id, created_at),
-  INDEX idx_created (created_at)
+  created_at     BIGINT       NOT NULL
 );
+
+CREATE INDEX idx_user_created ON audit_log (user_id, created_at);
+CREATE INDEX idx_created ON audit_log (created_at);

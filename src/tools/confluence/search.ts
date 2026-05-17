@@ -9,8 +9,9 @@ export async function confluenceSearch(
   const max = Math.min(input.maxResults ?? 10, 20);
   const escaped = input.query.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
   const cql = `text~"${escaped}" AND type=page`;
-  const url = `/wiki/rest/api/content/search?cql=${encodeURIComponent(cql)}&limit=${max}&expand=space,history.lastUpdated`;
-  const res = await api.asApp().requestConfluence(route`${url}` as any);
+  const res = await api.asApp().requestConfluence(
+    route`/wiki/rest/api/content/search?cql=${cql}&limit=${max}&expand=space,history.lastUpdated` as any
+  );
   const data: any = await res.json();
 
   if (!Array.isArray(data.results) || data.results.length === 0) {

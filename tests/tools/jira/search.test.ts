@@ -23,7 +23,7 @@ describe('jira_search', () => {
     const result = await jiraSearch({ query: 'project = AUTH AND status = Open' }, user);
 
     const calledUrl = mockRequest.mock.calls[0][0];
-    expect(calledUrl).toContain('jql=project%20%3D%20AUTH%20AND%20status%20%3D%20Open');
+    expect(calledUrl).toContain('project = AUTH AND status = Open');
     expect(result.content[0].text).toContain('AUTH-1');
     expect(result.content[0].text).toContain('Login bug');
   });
@@ -37,7 +37,7 @@ describe('jira_search', () => {
     await jiraSearch({ query: 'login timeout' }, user);
 
     const calledUrl = mockRequest.mock.calls[0][0];
-    expect(decodeURIComponent(calledUrl)).toContain('text ~ "login timeout" ORDER BY updated DESC');
+    expect(calledUrl).toContain('text ~ "login timeout" ORDER BY updated DESC');
   });
 
   test('caps maxResults at 20', async () => {
@@ -68,7 +68,7 @@ describe('jira_search', () => {
     (api.asApp as jest.Mock).mockReturnValue({ requestJira: mockRequest });
 
     await jiraSearch({ query: 'status = Open', projectKey: 'AUTH' }, user);
-    const url = decodeURIComponent(mockRequest.mock.calls[0][0]);
+    const url = mockRequest.mock.calls[0][0];
     expect(url).toContain('project = AUTH AND (status = Open)');
   });
 
@@ -79,7 +79,7 @@ describe('jira_search', () => {
     (api.asApp as jest.Mock).mockReturnValue({ requestJira: mockRequest });
 
     await jiraSearch({ query: 'path\\to\\thing' }, user);
-    const url = decodeURIComponent(mockRequest.mock.calls[0][0]);
+    const url = mockRequest.mock.calls[0][0];
     expect(url).toContain('text ~ "path\\\\to\\\\thing"');
   });
 
