@@ -2,6 +2,7 @@ import { resolveUserFromToken } from '../auth/userContext';
 import { checkRateLimit } from '../storage/rateLimiter';
 import { findTool, getToolsForUser } from '../tools/registry';
 import { mcpResult, mcpError, parseRequest, HttpResponse } from './mcpProtocol';
+import { getTokenSecret } from '../auth/getSecret';
 
 interface WebtriggerEvent {
   headers: Record<string, string | string[] | undefined>;
@@ -20,7 +21,7 @@ function extractToken(event: WebtriggerEvent): string | null {
 }
 
 export async function handler(event: WebtriggerEvent): Promise<HttpResponse> {
-  const secret = process.env.MCP_TOKEN_SECRET ?? 'unset-secret-fail-closed';
+  const secret = getTokenSecret();
   const token = extractToken(event);
   if (!token) return mcpError(401, 'Missing token');
 

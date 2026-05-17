@@ -2,7 +2,7 @@ import { handler } from '../../src/webtrigger/mcpEndpoint';
 import { kvs } from '@forge/kvs';
 import { signToken } from '../../src/auth/tokenManager';
 
-const SECRET = 'test-secret';
+const SECRET = 'test-secret-at-least-sixteen-chars';
 process.env.MCP_TOKEN_SECRET = SECRET;
 
 function makeEvent(body: any, token?: string, queryToken?: string) {

@@ -2,6 +2,7 @@ import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { signToken, hashToken } from '../auth/tokenManager';
+import { getTokenSecret } from '../auth/getSecret';
 import {
   createUserConnection,
   listPublicUserConnections,
@@ -35,7 +36,7 @@ resolver.define('connectUser', async ({ payload, context }) => {
     throw new Error('Cannot resolve installation context — refusing to issue token');
   }
   const installationId = ari.replace('ari:cloud:jira::site/', '');
-  const SECRET = process.env.MCP_TOKEN_SECRET ?? 'unset-secret-fail-closed';
+  const SECRET = getTokenSecret();
 
   const expiry = Date.now() + TOKEN_TTL_MS;
   const token = signToken(

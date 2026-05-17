@@ -2,7 +2,7 @@ import { resolveUserFromToken } from '../../src/auth/userContext';
 import { signToken } from '../../src/auth/tokenManager';
 import { kvs } from '@forge/kvs';
 
-const SECRET = 'test-secret';
+const SECRET = 'test-secret-at-least-sixteen-chars';
 
 describe('userContext.resolveUserFromToken', () => {
   beforeEach(() => jest.clearAllMocks());
