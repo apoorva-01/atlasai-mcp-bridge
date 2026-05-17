@@ -1,8 +1,0 @@
-import { invoke } from '@forge/bridge';
-
-export const api = {
-  listConnections: () => invoke<any[]>('listConnections'),
-  searchJiraUsers: (query: string) => invoke<any>('searchJiraUsers', { query }),
-  connectUser: (atlassianId: string, displayName: string, email: string) =>
-    invoke<{ token: string; expiry: number }>('connectUser', { atlassianId, displayName, email })
-};

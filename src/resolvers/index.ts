@@ -7,8 +7,12 @@ import {
   createUserConnection,
   listPublicUserConnections,
   findUserConnectionByAtlassianId,
+  deactivateUserConnection,
   ensureTables,
 } from '../storage/userConnections';
+import { getAuditStats } from '../storage/auditLog';
+import { resolvePlanFromLicense, ForgeLicense } from '../billing/license';
+import { setCachedPlan, getCachedPlan } from '../billing/planCache';
 
 const resolver = new Resolver();
 const TOKEN_TTL_MS = 30 * 24 * 3_600_000;
@@ -86,6 +90,56 @@ resolver.define('connectUser', async ({ payload, context }) => {
   );
 
   return { token, expiry };
+});
+
+resolver.define('getDashboardStats', async () => {
+  if (!tablesEnsured) tablesEnsured = ensureTables();
+  await tablesEnsured;
+  await requireAdmin();
+  const [connections, stats] = await Promise.all([
+    listPublicUserConnections(),
+    getAuditStats(),
+  ]);
+  return {
+    totalUsers: connections.length,
+    ...stats,
+  };
+});
+
+resolver.define('disconnectUser', async ({ payload }) => {
+  if (!tablesEnsured) tablesEnsured = ensureTables();
+  await tablesEnsured;
+  await requireAdmin();
+  const { atlassianId } = payload as { atlassianId: string };
+  const existing = await findUserConnectionByAtlassianId(atlassianId);
+  if (existing) {
+    await kvs.delete(`user_token:${existing.token_hash}`);
+  }
+  await deactivateUserConnection(atlassianId);
+  return { ok: true };
+});
+
+resolver.define('getLicenseStatus', async ({ context }) => {
+  await requireAdmin();
+  const license = (context as any).license as ForgeLicense | undefined;
+  const plan = resolvePlanFromLicense(license);
+  const ari = (context as any).installContext;
+  const installationId = typeof ari === 'string'
+    ? ari.replace('ari:cloud:jira::site/', '')
+    : null;
+
+  if (installationId) {
+    await setCachedPlan(installationId, plan);
+  }
+
+  return {
+    plan,
+    active: !!license?.active,
+    type: license?.type ?? null,
+    edition: license?.edition ?? null,
+    trialEndDate: license?.trialEndDate ?? null,
+    cachedPlan: installationId ? await getCachedPlan(installationId) : null,
+  };
 });
 
 export const handler = resolver.getDefinitions();

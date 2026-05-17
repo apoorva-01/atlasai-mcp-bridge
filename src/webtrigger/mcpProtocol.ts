@@ -35,7 +35,8 @@ export function mcpError(
   httpStatus: number,
   message: string,
   id: string | number | null = null,
-  rpcCode?: number
+  rpcCode?: number,
+  extraHeaders: Record<string, string[]> = {}
 ): HttpResponse {
   let errorCode = rpcCode;
   if (errorCode === undefined) {
@@ -55,7 +56,7 @@ export function mcpError(
   }
   return {
     statusCode: httpStatus,
-    headers: { 'Content-Type': ['application/json'] },
+    headers: { 'Content-Type': ['application/json'], ...extraHeaders },
     body: JSON.stringify({ jsonrpc: '2.0', id, error: { code: errorCode, message } })
   };
 }

@@ -2,14 +2,24 @@ import { ToolDefinition } from './types';
 import { UserContext } from '../auth/userContext';
 import { jiraSearchTool } from './jira/search';
 import { jiraGetIssueTool } from './jira/getIssue';
+import { jiraCreateIssueTool } from './jira/createIssue';
+import { jiraUpdateIssueTool } from './jira/updateIssue';
+import { jiraTransitionIssueTool } from './jira/transitionIssue';
+import { jiraAddCommentTool } from './jira/addComment';
 import { confluenceSearchTool } from './confluence/search';
 import { confluenceGetPageTool } from './confluence/getPage';
+import { confluenceCreatePageTool } from './confluence/createPage';
 
 export const BUILT_IN_TOOLS: ToolDefinition[] = [
   jiraSearchTool,
   jiraGetIssueTool,
+  jiraCreateIssueTool,
+  jiraUpdateIssueTool,
+  jiraTransitionIssueTool,
+  jiraAddCommentTool,
   confluenceSearchTool,
-  confluenceGetPageTool
+  confluenceGetPageTool,
+  confluenceCreatePageTool,
 ];
 
 const PLAN_ORDER = ['free', 'standard', 'pro', 'enterprise'];
