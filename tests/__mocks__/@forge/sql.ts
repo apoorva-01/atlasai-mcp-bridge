@@ -5,8 +5,9 @@ function getTable(name: string): any[] {
   return tables.get(name)!;
 }
 
+type InsertSlot = { col: string; literal?: any };
 type Plan =
-  | { kind: 'insert'; table: string; cols: string[] }
+  | { kind: 'insert'; table: string; slots: InsertSlot[] }
   | { kind: 'select'; table: string; whereCols: string[] }
   | { kind: 'update'; table: string; setCols: string[]; whereCols: string[] }
   | { kind: 'noop' };
@@ -18,7 +19,16 @@ function planFor(query: string): Plan {
   if (ins) {
     const table = ins[1];
     const cols = ins[2].split(',').map((s) => s.trim());
-    return { kind: 'insert', table, cols };
+    const vals = ins[3].split(',').map((s) => s.trim());
+    const slots: InsertSlot[] = cols.map((col, i) => {
+      const v = vals[i];
+      if (v === '?') return { col };
+      if (/^\d+$/.test(v)) return { col, literal: Number(v) };
+      if (/^'.*'$/.test(v)) return { col, literal: v.slice(1, -1) };
+      if (/^(true|false)$/i.test(v)) return { col, literal: v.toLowerCase() === 'true' };
+      return { col, literal: v };
+    });
+    return { kind: 'insert', table, slots };
   }
 
   const sel = /^SELECT\s+.+?\s+FROM\s+(\w+)(?:\s+WHERE\s+(.+))?$/i.exec(q);
@@ -64,12 +74,16 @@ function makePrepared(plan: Plan) {
     async execute() {
       if (plan.kind === 'insert') {
         const row: any = {};
-        plan.cols.forEach((c, i) => {
-          row[c] = params[i];
-        });
+        let pi = 0;
+        for (const slot of plan.slots) {
+          if (slot.literal !== undefined) row[slot.col] = slot.literal;
+          else {
+            row[slot.col] = params[pi];
+            pi++;
+          }
+        }
         const rows = getTable(plan.table);
-        const pkIdx = plan.cols.indexOf('id');
-        const pk = pkIdx >= 0 ? row.id : undefined;
+        const pk = row.id;
         if (pk !== undefined) {
           const existing = rows.findIndex((r) => r.id === pk);
           if (existing >= 0) rows[existing] = row;
