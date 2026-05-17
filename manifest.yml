@@ -4,6 +4,8 @@ modules:
       function: mcpEndpoint
     - key: oauth-discovery
       function: oauthDiscovery
+    - key: oauth-register
+      function: oauthRegister
   sql:
     - key: default
       engine: mysql
@@ -21,6 +23,8 @@ modules:
       handler: resolvers/index.handler
     - key: oauthDiscovery
       handler: webtrigger/oauth/discovery.handler
+    - key: oauthRegister
+      handler: webtrigger/oauth/register.handler
 resources:
   - key: admin
     path: src/ui/index.tsx
