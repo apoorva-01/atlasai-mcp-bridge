@@ -62,9 +62,17 @@ resolver.define('listConnections', async () => {
 resolver.define('searchJiraUsers', async ({ payload }) => {
   await requireAdmin();
   const q = String((payload as any)?.query ?? '').trim().slice(0, 100);
-  if (q.length === 0) return [];
+  if (q.length === 0) {
+    const res = await api.asApp().requestJira(
+      route`/rest/api/3/users/search?maxResults=200`
+    );
+    const raw = await res.json();
+    return Array.isArray(raw)
+      ? raw.filter((u: any) => u.accountType === 'atlassian' && u.active !== false)
+      : [];
+  }
   const res = await api.asApp().requestJira(
-    route`/rest/api/3/user/search?query=${q}&maxResults=10` as any
+    route`/rest/api/3/user/search?query=${q}&maxResults=50`
   );
   return await res.json();
 });

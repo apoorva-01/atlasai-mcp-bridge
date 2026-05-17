@@ -384,18 +384,37 @@ function DashboardTab({ onSwitchToConnect }: { onSwitchToConnect: () => void }) 
 function ConnectUserTab({ connectionsCount }: { connectionsCount: number | null }) {
   const [query, setQuery] = useState('');
   const [users, setUsers] = useState<JiraUser[] | null>(null);
+  const [connectedIds, setConnectedIds] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [tokenFor, setTokenFor] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [generatingFor, setGeneratingFor] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setErr(null);
+    Promise.all([
+      invoke<JiraUser[]>('searchJiraUsers', { query: '' }),
+      invoke<PublicConnection[]>('listConnections'),
+    ])
+      .then(([list, conns]) => {
+        if (cancelled) return;
+        setUsers(Array.isArray(list) ? list : []);
+        setConnectedIds(new Set(conns.map((c) => c.atlassian_id)));
+      })
+      .catch((e: any) => { if (!cancelled) setErr(String(e?.message ?? e)); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [refreshKey]);
 
   const handleSearch = useCallback(async () => {
     const q = query.trim().slice(0, 100);
-    if (!q) return;
     setSearching(true);
     setErr(null);
-    setUsers(null);
     try {
       const res = await invoke<JiraUser[]>('searchJiraUsers', { query: q });
       setUsers(Array.isArray(res) ? res : []);
@@ -429,9 +448,19 @@ function ConnectUserTab({ connectionsCount }: { connectionsCount: number | null 
   const reset = useCallback(() => {
     setToken(null);
     setTokenFor(null);
-    setUsers(null);
     setQuery('');
+    setRefreshKey((k) => k + 1);
   }, []);
+
+  const filtered = useMemo(() => {
+    if (!users) return [];
+    const q = query.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter((u) =>
+      (u.displayName ?? '').toLowerCase().includes(q) ||
+      (u.emailAddress ?? '').toLowerCase().includes(q),
+    );
+  }, [users, query]);
 
   // Token-generated screen (split into success + warning per spec).
   if (token && tokenFor) {
@@ -484,70 +513,95 @@ function ConnectUserTab({ connectionsCount }: { connectionsCount: number | null 
 
       <Form onSubmit={handleSearch}>
         <FormSection>
-          <Label labelFor="user-search">Search by name or email</Label>
+          <Label labelFor="user-search">Filter by name or email</Label>
           <Inline space="space.100" alignBlock="end">
             <Textfield
               id="user-search"
               value={query}
               onChange={(e: any) => setQuery(e.target.value)}
-              placeholder="e.g. Jane Smith"
+              placeholder="Start typing to filter…"
             />
             <LoadingButton
-              appearance="primary"
               type="submit"
               isLoading={searching}
-              isDisabled={!query.trim()}
               onClick={handleSearch}
+              aria-label="Search the Atlassian directory"
             >
-              Search
+              Directory search
             </LoadingButton>
           </Inline>
         </FormSection>
       </Form>
 
       {err && (
-        <ErrorBlock title="Search failed" message={err} onRetry={handleSearch} />
+        <ErrorBlock title="Couldn't load users" message={err} onRetry={() => setRefreshKey(k => k + 1)} />
       )}
 
-      {users !== null && users.length === 0 && (
-        <SectionMessage appearance="information" title="No matching users">
-          <Text>Try a different name or email. Only Atlassian users in this site are searchable.</Text>
+      {loading ? (
+        <Inline space="space.100" alignBlock="center">
+          <Spinner size="small" />
+          <Text color="color.text.subtlest">Loading users…</Text>
+        </Inline>
+      ) : users === null || users.length === 0 ? (
+        <SectionMessage appearance="information" title="No Atlassian users found">
+          <Text>This site has no active Atlassian users to connect. Try Directory search if you expected results.</Text>
         </SectionMessage>
-      )}
-
-      {users !== null && users.length > 0 && (
+      ) : (
         <>
-          <Heading size="small">Results ({users.length})</Heading>
+          <Heading size="small">
+            {query.trim()
+              ? `Showing ${filtered.length} of ${users.length} users`
+              : `Atlassian users (${users.length})`}
+          </Heading>
           <DynamicTable
-            rowsPerPage={5}
+            isFixedSize
+            rowsPerPage={10}
+            defaultPage={1}
             head={{
               cells: [
-                { key: 'name',  content: 'Name' },
-                { key: 'email', content: 'Email' },
-                { key: 'act',   content: '' },
+                { key: 'name',   content: 'Name', isSortable: true },
+                { key: 'email',  content: 'Email' },
+                { key: 'status', content: 'Status' },
+                { key: 'act',    content: '' },
               ],
             }}
-            rows={users.map((u) => ({
-              key: u.accountId,
-              cells: [
-                { key: 'name',  content: u.displayName },
-                { key: 'email', content: u.emailAddress ?? '—' },
-                {
-                  key: 'act',
-                  content: (
-                    <LoadingButton
-                      appearance="primary"
-                      spacing="compact"
-                      isLoading={generatingFor === u.accountId}
-                      onClick={() => handleConnect(u)}
-                      aria-label={`Generate MCP token for ${u.displayName}`}
-                    >
-                      Generate token
-                    </LoadingButton>
-                  ),
-                },
-              ],
-            }))}
+            rows={filtered.map((u) => {
+              const isConnected = connectedIds.has(u.accountId);
+              return {
+                key: u.accountId,
+                cells: [
+                  { key: 'name',  content: u.displayName },
+                  { key: 'email', content: u.emailAddress ?? '—' },
+                  {
+                    key: 'status',
+                    content: isConnected
+                      ? <Lozenge appearance="success">Connected</Lozenge>
+                      : <Lozenge appearance="default">Not connected</Lozenge>,
+                  },
+                  {
+                    key: 'act',
+                    content: (
+                      <LoadingButton
+                        appearance={isConnected ? 'subtle' : 'primary'}
+                        spacing="compact"
+                        isLoading={generatingFor === u.accountId}
+                        onClick={() => handleConnect(u)}
+                        aria-label={`${isConnected ? 'Regenerate' : 'Generate'} MCP token for ${u.displayName}`}
+                      >
+                        {isConnected ? 'Regenerate token' : 'Generate token'}
+                      </LoadingButton>
+                    ),
+                  },
+                ],
+              };
+            })}
+            emptyView={
+              <Box padding="space.300">
+                <Text color="color.text.subtlest">
+                  No users match "{query.trim()}". Try Directory search for users not in the loaded list.
+                </Text>
+              </Box>
+            }
           />
         </>
       )}
