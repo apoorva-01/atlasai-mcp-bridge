@@ -39,4 +39,25 @@ describe('tools/registry', () => {
     expect(t).toHaveProperty('description');
     expect(t).toHaveProperty('inputSchema');
   });
+
+  it('exposes all 5 write tools to standard tier', async () => {
+    const user = { id: 'u', installationId: 'i', plan: 'standard' as const };
+    const names = (await getToolsForUser(user)).map(t => t.name);
+    for (const w of ['jira_create_issue', 'jira_update_issue', 'jira_transition_issue', 'jira_add_comment', 'confluence_create_page']) {
+      expect(names).toContain(w);
+    }
+  });
+
+  it('hides write tools from free tier', async () => {
+    const user = { id: 'u', installationId: 'i', plan: 'free' as const };
+    const names = (await getToolsForUser(user)).map(t => t.name);
+    for (const w of ['jira_create_issue', 'jira_update_issue', 'jira_transition_issue', 'jira_add_comment', 'confluence_create_page']) {
+      expect(names).not.toContain(w);
+    }
+  });
+
+  it('all built-in tools have unique names', () => {
+    const names = BUILT_IN_TOOLS.map(t => t.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
 });
