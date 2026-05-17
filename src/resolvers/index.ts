@@ -9,6 +9,8 @@ import {
   findUserConnectionByAtlassianId,
   ensureTables,
 } from '../storage/userConnections';
+import { resolvePlanFromLicense, ForgeLicense } from '../billing/license';
+import { setCachedPlan, getCachedPlan } from '../billing/planCache';
 
 const resolver = new Resolver();
 const TOKEN_TTL_MS = 30 * 24 * 3_600_000;
@@ -86,6 +88,29 @@ resolver.define('connectUser', async ({ payload, context }) => {
   );
 
   return { token, expiry };
+});
+
+resolver.define('getLicenseStatus', async ({ context }) => {
+  await requireAdmin();
+  const license = (context as any).license as ForgeLicense | undefined;
+  const plan = resolvePlanFromLicense(license);
+  const ari = (context as any).installContext;
+  const installationId = typeof ari === 'string'
+    ? ari.replace('ari:cloud:jira::site/', '')
+    : null;
+
+  if (installationId) {
+    await setCachedPlan(installationId, plan);
+  }
+
+  return {
+    plan,
+    active: !!license?.active,
+    type: license?.type ?? null,
+    edition: license?.edition ?? null,
+    trialEndDate: license?.trialEndDate ?? null,
+    cachedPlan: installationId ? await getCachedPlan(installationId) : null,
+  };
 });
 
 export const handler = resolver.getDefinitions();
