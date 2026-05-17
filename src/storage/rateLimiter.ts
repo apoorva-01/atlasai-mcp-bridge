@@ -16,7 +16,6 @@ export async function checkRateLimit(userId: string, plan: string): Promise<bool
   const current = (await kvs.get<number>(key)) ?? 0;
 
   if (current >= limit) return false;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await kvs.set(key, current + 1, { ttlSeconds: 3600 } as any);
+  await kvs.set(key, current + 1, { ttl: { value: 3600, unit: 'SECONDS' } });
   return true;
 }

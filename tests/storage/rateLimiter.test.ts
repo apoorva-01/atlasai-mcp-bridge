@@ -20,7 +20,7 @@ describe('rateLimiter', () => {
     expect(kvs.set).toHaveBeenCalledWith(
       expect.stringMatching(/^rate_limit:user-1:/),
       6,
-      { ttlSeconds: 3600 }
+      { ttl: { value: 3600, unit: 'SECONDS' } }
     );
   });
 
@@ -35,7 +35,7 @@ describe('rateLimiter', () => {
     (kvs.get as jest.Mock).mockResolvedValue(undefined);
     const ok = await checkRateLimit('user-1', 'free');
     expect(ok).toBe(true);
-    expect(kvs.set).toHaveBeenCalledWith(expect.any(String), 1, { ttlSeconds: 3600 });
+    expect(kvs.set).toHaveBeenCalledWith(expect.any(String), 1, { ttl: { value: 3600, unit: 'SECONDS' } });
   });
 
   test('pro plan never rate-limits', async () => {
