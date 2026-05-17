@@ -1,12 +1,12 @@
 const api = {
-  asApp: () => ({
+  asApp: jest.fn(() => ({
     requestJira: jest.fn(),
     requestConfluence: jest.fn()
-  }),
-  asUser: () => ({
+  })),
+  asUser: jest.fn(() => ({
     requestJira: jest.fn(),
     requestConfluence: jest.fn()
-  })
+  }))
 };
 
 export const route = (strings: TemplateStringsArray, ...values: any[]) =>
