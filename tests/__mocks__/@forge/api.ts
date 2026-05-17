@@ -1,4 +1,4 @@
-export default {
+const api = {
   asApp: () => ({
     requestJira: jest.fn(),
     requestConfluence: jest.fn()
@@ -6,7 +6,10 @@ export default {
   asUser: () => ({
     requestJira: jest.fn(),
     requestConfluence: jest.fn()
-  }),
-  route: (strings: TemplateStringsArray, ...values: any[]) =>
-    strings.reduce((acc, s, i) => acc + s + (values[i] ?? ''), '')
+  })
 };
+
+export const route = (strings: TemplateStringsArray, ...values: any[]) =>
+  strings.reduce((acc, s, i) => acc + s + (values[i] ?? ''), '');
+
+export default api;

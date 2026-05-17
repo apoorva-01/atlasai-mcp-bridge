@@ -30,12 +30,16 @@ export function verifyToken(token: string, secret: string): TokenPayload | null 
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  // Boundary: JSON.parse on attacker-controlled input — catch and reject silently.
   let payload: TokenPayload;
   try {
     payload = JSON.parse(b64urlDecode(body).toString('utf8'));
   } catch {
     return null;
   }
+  if (typeof payload.userId !== 'string' || payload.userId === '') return null;
+  if (typeof payload.installationId !== 'string' || payload.installationId === '') return null;
+  if (!['free', 'standard', 'pro', 'enterprise'].includes(payload.plan)) return null;
   if (typeof payload.expiry !== 'number' || payload.expiry < Date.now()) return null;
   return payload;
 }
