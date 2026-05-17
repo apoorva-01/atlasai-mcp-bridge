@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>AtlasAI MCP Bridge — Wireframes</title>
+<style>
+  :root {
+    --ink: #172B4D;
+    --muted: #6B778C;
+    --line: #C1C7D0;
+    --bg: #F4F5F7;
+    --surface: #FFFFFF;
+    --accent: #0052CC;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: #FAFBFC;
+    margin: 0;
+    padding: 0;
+  }
+  .toc {
+    position: sticky;
+    top: 0;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding: 12px 24px;
+    font-size: 13px;
+    z-index: 10;
+  }
+  .toc a { margin-right: 16px; color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  h1.page-title {
+    font-size: 28px;
+    margin: 32px 24px 8px;
+  }
+  .page-sub { margin: 0 24px 32px; color: var(--muted); font-size: 14px; }
+  .screen {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    margin: 24px;
+    padding: 24px;
+  }
+  .screen h2 {
+    font-size: 18px;
+    margin: 0 0 4px;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .screen h2 .tag {
+    font-size: 10px;
+    text-transform: uppercase;
+    background: var(--bg);
+    color: var(--muted);
+    padding: 2px 6px;
+    border-radius: 3px;
+    letter-spacing: 0.04em;
+  }
+  .screen .note { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+  .frame {
+    border: 2px dashed var(--line);
+    background: var(--bg);
+    padding: 20px;
+    border-radius: 4px;
+  }
+  .chrome {
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding: 12px 20px;
+    margin: -20px -20px 16px;
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .tabs {
+    display: flex;
+    gap: 24px;
+    border-bottom: 1px solid var(--line);
+    padding: 0 4px;
+    margin-bottom: 20px;
+  }
+  .tab {
+    padding: 12px 4px;
+    font-size: 14px;
+    color: var(--muted);
+    border-bottom: 2px solid transparent;
+    cursor: default;
+  }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+  .metric {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 12px 14px;
+  }
+  .metric .label { font-size: 10px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.05em; }
+  .metric .value { font-size: 22px; font-weight: 600; margin-top: 4px; }
+  .h3 { font-size: 16px; font-weight: 600; margin: 16px 0 8px; }
+  table.wf {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  table.wf th, table.wf td { padding: 10px 14px; font-size: 13px; text-align: left; }
+  table.wf th { background: var(--bg); border-bottom: 1px solid var(--line); font-weight: 600; color: var(--muted); }
+  table.wf tr + tr td { border-top: 1px solid var(--line); }
+  .lozenge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: var(--bg);
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+  .lozenge.std { background: #DEEBFF; color: #0747A6; }
+  .lozenge.pro { background: #E3FCEF; color: #006644; }
+  .lozenge.ent { background: #EAE6FF; color: #403294; }
+  .btn {
+    display: inline-block;
+    padding: 6px 14px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    font-size: 13px;
+    background: var(--surface);
+    color: var(--ink);
+    cursor: default;
+  }
+  .btn.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  .input {
+    display: inline-block;
+    width: 240px;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--surface);
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .input.w320 { width: 320px; }
+  .input.w120 { width: 120px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .col { display: flex; flex-direction: column; gap: 6px; }
+  .label { font-size: 12px; font-weight: 600; color: var(--ink); }
+  .msg {
+    border-left: 4px solid var(--accent);
+    background: #DEEBFF;
+    padding: 12px 16px;
+    border-radius: 3px;
+    margin: 16px 0;
+    font-size: 13px;
+  }
+  .msg.success { border-color: #36B37E; background: #E3FCEF; }
+  .msg.error   { border-color: #DE350B; background: #FFEBE6; }
+  .msg.warn    { border-color: #FFAB00; background: #FFFAE6; }
+  .msg.discovery { border-color: #6554C0; background: #EAE6FF; }
+  .msg .title { font-weight: 600; margin-bottom: 4px; }
+  .checkbox-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; font-size: 13px; color: var(--ink); }
+  .checkbox-grid label { display: flex; gap: 6px; align-items: center; }
+  .checkbox-grid input { margin: 0; }
+  .tier-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 16px; }
+  .tier {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 16px;
+    background: var(--surface);
+  }
+  .tier.current { background: #DEEBFF; border-color: var(--accent); }
+  .tier h3 { margin: 0 0 4px; font-size: 14px; }
+  .tier .price { font-weight: 600; font-size: 18px; color: var(--ink); margin: 0 0 8px; }
+  .tier ul { margin: 0; padding-left: 16px; font-size: 12px; color: var(--muted); }
+  .code-block {
+    background: #F4F5F7;
+    padding: 12px;
+    border-radius: 3px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 12px;
+    color: var(--ink);
+    white-space: pre;
+    overflow-x: auto;
+    margin: 8px 0;
+  }
+  code.inline {
+    background: var(--bg);
+    padding: 2px 4px;
+    border-radius: 3px;
+    font-family: ui-monospace, monospace;
+    font-size: 12px;
+  }
+  .select {
+    display: inline-block;
+    padding: 6px 28px 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--surface) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path fill='%236B778C' d='M0 0l5 6 5-6z'/></svg>") right 8px center no-repeat;
+    font-size: 13px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+
+<nav class="toc">
+  <strong>AtlasAI Wireframes</strong> ·
+  <a href="#dashboard">Dashboard</a>
+  <a href="#connect">Connect User</a>
+  <a href="#custom-tools">Custom Tools</a>
+  <a href="#team-profiles">Team Profiles</a>
+  <a href="#billing">Billing</a>
+  <a href="#mcp-flow">MCP Client Flow</a>
+</nav>
+
+<h1 class="page-title">AtlasAI MCP Bridge — Admin Wireframes</h1>
+<p class="page-sub">Low-fidelity layouts for every screen + state across the admin global page (Forge UI Kit 2). Use as input for the design pass.</p>
+
+<!-- ─────────────────────────────────── DASHBOARD ─────────────────────────────────── -->
+<section id="dashboard">
+
+  <div class="screen">
+    <h2>Dashboard — empty state <span class="tag">first install</span></h2>
+    <p class="note">No users connected yet. Should orient the admin and route them to Connect User.</p>
+    <div class="frame">
+      <div class="chrome">Apps → AtlasAI MCP Bridge</div>
+      <div class="tabs"><div class="tab active">Dashboard</div><div class="tab">Connect User</div><div class="tab">Custom Tools</div><div class="tab">Team Profiles</div><div class="tab">Billing</div></div>
+      <div class="metrics">
+        <div class="metric"><div class="label">Connected users</div><div class="value">0</div></div>
+        <div class="metric"><div class="label">Calls (24h)</div><div class="value">0</div></div>
+        <div class="metric"><div class="label">Top tool</div><div class="value">—</div></div>
+        <div class="metric"><div class="label">Error rate</div><div class="value">0.0%</div></div>
+      </div>
+      <div class="msg discovery">
+        <div class="title">No users connected yet</div>
+        Connect your first user to expose Jira and Confluence via the MCP protocol.
+        <div style="margin-top: 8px;"><span class="btn primary">Connect a user</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen">
+    <h2>Dashboard — populated <span class="tag">2+ users</span></h2>
+    <p class="note">Standard view. Metric cards on top, sortable table below.</p>
+    <div class="frame">
+      <div class="chrome">Apps → AtlasAI MCP Bridge</div>
+      <div class="tabs"><div class="tab active">Dashboard</div><div class="tab">Connect User</div><div class="tab">Custom Tools</div><div class="tab">Team Profiles</div><div class="tab">Billing</div></div>
+      <div class="metrics">
+        <div class="metric"><div class="label">Connected users</div><div class="value">7</div></div>
+        <div class="metric"><div class="label">Calls (24h)</div><div class="value">412</div></div>
+        <div class="metric"><div class="label">Top tool</div><div class="value">jira_search</div></div>
+        <div class="metric"><div class="label">Error rate</div><div class="value">2.4%</div></div>
+      </div>
+      <div class="h3">Connected users (7)</div>
+      <table class="wf">
+        <thead><tr><th>User ↓</th><th>Email</th><th>Plan</th><th>Connected</th><th>Last active</th><th></th></tr></thead>
+        <tbody>
+          <tr><td>Apoorva Verma</td><td>apoorva@example.com</td><td><span class="lozenge std">Standard</span></td><td>17 May, 09:09</td><td>just now</td><td><span class="btn">Disconnect</span></td></tr>
+          <tr><td>Jane Smith</td><td>jane@example.com</td><td><span class="lozenge">Free</span></td><td>15 May, 14:22</td><td>2 h ago</td><td><span class="btn">Disconnect</span></td></tr>
+          <tr><td>Marcus Lee</td><td>marcus@example.com</td><td><span class="lozenge pro">Pro</span></td><td>14 May, 11:00</td><td>1 d ago</td><td><span class="btn">Disconnect</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="screen">
+    <h2>Dashboard — error state <span class="tag">resolver fails</span></h2>
+    <p class="note">Backend resolver throws. Keep the tabs visible; show the failure inline.</p>
+    <div class="frame">
+      <div class="chrome">Apps → AtlasAI MCP Bridge</div>
+      <div class="tabs"><div class="tab active">Dashboard</div><div class="tab">Connect User</div><div class="tab">Custom Tools</div><div class="tab">Team Profiles</div><div class="tab">Billing</div></div>
+      <div class="msg error">
+        <div class="title">Failed to load connected users</div>
+        Failed to execute migration v006_add_team_id_index_to_user_connections
+        <div style="margin-top: 8px;"><span class="btn">Retry</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ─────────────────────────────────── CONNECT USER ─────────────────────────────────── -->
+<section id="connect">
+
+  <div class="screen">
+    <h2>Connect User — initial</h2>
+    <p class="note">Admin searches by name or email; results render as a selectable list.</p>
+    <div class="frame">
+      <div class="chrome">Apps → AtlasAI MCP Bridge</div>
+      <div class="tabs"><div class="tab">Dashboard</div><div class="tab active">Connect User</div><div class="tab">Custom Tools</div><div class="tab">Team Profiles</div><div class="tab">Billing</div></div>
+      <div class="h3">Connect a user</div>
+      <div class="row">
+        <div class="col">
+          <span class="label">Search Jira users</span>
+          <span class="input w320">e.g. Jane Smith</span>
+        </div>
+        <span class="btn primary" style="align-self: flex-end;">Search</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen">
+    <h2>Connect User — search results</h2>
+    <p class="note">List view, generate-token button per row.</p>
+    <div class="frame">
+      <div class="chrome">Apps → AtlasAI MCP Bridge</div>
+      <div class="tabs"><div class="tab">Dashboard</div><div class="tab active">Connect User</div><div class="tab">Custom Tools</div><div class="tab">Team Profiles</div><div class="tab">Billing</div></div>
+      <div class="h3">Connect a user</div>
+      <div class="row">
+        <span class="input w320">jane</span>
+        <span class="btn primary">Search</span>
+      </div>
+      <table class="wf">
+        <thead><tr><th>Name</th><th>Email</th><th></th></tr></thead>
+        <tbody>
+          <tr><td>Jane Smith</td><td>jane@example.com</td><td><span class="btn">Generate token</span></td></tr>
+          <tr><td>Jane Doe</td><td>j.doe@example.com</td><td><span class="btn">Generate token</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="screen">
+    <h2>Connect User — token generated</h2>
+    <p class="note">Success state with copy-pasteable Claude Desktop snippet. Token is the actual secret — must be visible only once, with a copy affordance.</p>
+    <div class="frame">
+      <div class="chrome">Apps → AtlasAI MCP Bridge</div>
+      <div class="tabs"><div class="tab">Dashboard</div><div class="tab active">Connect User</div><div class="tab">Custom Tools</div><div class="tab">Team Profiles</div><div class="tab">Billing</div></div>
+      <div class="msg success">
+        <div class="title">Personal MCP token generated for Jane Smith</div>
+        <p><strong>Step 1.</strong> Run <code class="inline">forge webtrigger</code> and pick <code class="inline">mcp-endpoint</code>.</p>
+        <p><strong>Step 2.</strong> Paste this into Claude Desktop's MCP config (replace <code class="inline">&lt;YOUR_WEB_TRIGGER_URL&gt;</code>):</p>
+        <pre class="code-block">{
+  "mcpServers": {
+    "atlasai": {
+      "url": "&lt;YOUR_WEB_TRIGGER_URL&gt;?token=eyJ1c2VySWQiOiJ...&lt;truncated&gt;"
+    }
+  }
+}</pre>
+        <p>Token (already embedded above): <code class="inline">eyJ1c2VySWQiOiJhYzpkZWY...gtokenstuff</code> <span class="btn" style="margin-left: 6px;">Copy</span></p>
+      </div>
+    </div>
+  </div>
+
+</section>
+
+<!-- ─────────────────────────────────── CUSTOM TOOLS ─────────────────────────────────── -->
+<section id="custom-tools">
+
+  <div class="screen">
+    <h2>Custom Tools — empty <span class="tag">pro</span></h2>
+    <p class="note">First-time state. Discovery banner + create form.</p>
+    <div class="frame">
+      <div class="chrome">Apps → AtlasAI MCP Bridge</div>
+      <div class="tabs"><div class="tab">Dashboard</div><div class="tab">Connect User</div><div class="tab active">Custom Tools</div><div class="tab">Team Profiles</div><div class="tab">Billing</div></div>
+      <div class="h3">Custom tools</div>
+      <div class="msg discovery">
+        <div class="title">Define your own MCP tools</div>
+        Expose specific Confluence pages or saved Jira filters as named MCP tools. Available on the Pro plan.
+      </div>
+      <div class="h3">Create a tool</div>
+      <div class="row">
+        <div class="col"><span class="label">Tool name</span><span class="input">my_runbook</span></div>
+        <div class="col"><span class="label">Description</span><span class="input w320">What does this tool return?</span></div>
+      </div>
+      <div class="row">
+        <div class="col"><span class="label">Handler type</span><span class="select">Confluence page</span></div>
+        <div class="col"><span class="label">Page id</span><span class="input">123456</span></div>
+      </div>
+      <span class="btn primary">Create tool</span>
+      <div class="h3">Existing tools</div>
+      <p style="color: var(--muted); font-size: 13px;">No custom tools yet.</p>
+    </div>
+  </div>
+
+  <div class="screen">
+    <h2>Custom Tools — with tools defined <span class="tag">pro</span></h2>
+    <p class="note">Two handler types visible. Delete per row.</p>
+    <div class="frame">
+      <div class="chrome">Apps → AtlasAI MCP Bridge</div>
+      <div class="tabs"><div class="tab">Dashboard</div><div class="tab">Connect User</div><div class="tab active">Custom Tools</div><div class="tab">Team Profiles</div><div class="tab">Billing</div></div>
+      <div class="h3">Custom tools</div>
+      <div class="h3">Existing tools (3)</div>
+      <table class="wf">
+        <thead><tr><th>Name</th><th>Type</th><th>Description</th><th></th></tr></thead>
+        <tbody>
+          <tr><td><code class="inline">onboarding_doc</code></td><td>confluence_page</td><td>Returns the engineering onboarding page</td><td><span class="btn">Delete</span></td></tr>
+          <tr><td><code class="inline">my_open_bugs</code></td><td>jira_filter</td><td>Bugs assigned to me, status != Done</td><td><span class="btn">Delete</span></td></tr>
+          <tr><td><code class="inline">runbook_oncall</code></td><td>confluence_page</td><td>On-call runbook</td><td><span class="btn">Delete</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="screen">
+    <h2>Custom Tools — Pro plan gate <span class="tag">free / standard</span></h2>
+    <p class="note">User isn't on Pro. Show upgrade CTA instead of the form.</p>
+    <div class="frame">
+      <div class="chrome">Apps → AtlasAI MCP Bridge</div>
+      <div class="tabs"><div class="tab">Dashboard</div><div class="tab">Connect User</div><div class="tab active">Custom Tools</div><div class="tab">Team Profiles</div><div class="tab">Billing</div></div>
+      <div class="msg warn">
+        <div class="title">Pro plan required</div>
+        Custom tools are available on the Pro plan. Upgrade in the Billing tab.
+        <div style="margin-top: 8px;"><span class="btn primary">Upgrade to Pro</span></div>
+      </div>
+    </div>
+  </div>
+
+</section>
+
+<!-- ─────────────────────────────────── TEAM PROFILES ─────────────────────────────────── -->
+<section id="team-profiles">
+
+  <div class="screen">
+    <h2>Team Profiles — empty <span class="tag">pro</span></h2>
+    <p class="note">No teams yet. Create form with tool-allowlist checkboxes.</p>
+    <div class="frame">
+      <div class="chrome">Apps → AtlasAI MCP Bridge</div>
+      <div class="tabs"><div class="tab">Dashboard</div><div class="tab">Connect User</div><div class="tab">Custom Tools</div><div class="tab active">Team Profiles</div><div class="tab">Billing</div></div>
+      <div class="h3">Team profiles</div>
+      <div class="msg discovery">
+        <div class="title">Scope what each team can see</div>
+        A team picks which tools its members can call from their MCP client. Members with no team see everything their plan allows.
+      </div>
+      <div class="h3">Create a team</div>
+      <div class="row">
+        <div class="col"><span class="label">Team name</span><span class="input w320">Support engineers</span></div>
+      </div>
+      <span class="label">Allowed tools</span>
+      <div class="checkbox-grid">
+        <label><input type="checkbox" /> jira_search</label>
+        <label><input type="checkbox" /> jira_get_issue</label>
+        <label><input type="checkbox" /> jira_create_issue</label>
+        <label><input type="checkbox" /> jira_update_issue</label>
+        <label><input type="checkbox" /> jira_transition_issue</label>
+        <label><input type="checkbox" /> jira_add_comment</label>
+        <label><input type="checkbox" /> confluence_search</label>
+        <label><input type="checkbox" /> confluence_get_page</label>
+        <label><input type="checkbox" /> confluence_create_page</label>
+        <label><input type="checkbox" /> jsm_get_requests</label>
+        <label><input type="checkbox" /> jsm_get_request_details</label>
+        <label><input type="checkbox" /> jsm_create_request</label>
+        <label><input type="checkbox" /> jsm_add_comment_to_request</label>
+      </div>
+      <span class="btn primary" style="margin-top: 8px;">Create team</span>
+    </div>
+  </div>
+
+  <div class="screen">
+    <h2>Team Profiles — with teams + user assignment <span class="tag">pro</span></h2>
+    <p class="note">List of teams + a separate table for assigning connected users to a team via dropdown.</p>
+    <div class="frame">
+      <div class="chrome">Apps → AtlasAI MCP Bridge</div>
+      <div class="tabs"><div class="tab">Dashboard</div><div class="tab">Connect User</div><div class="tab">Custom Tools</div><div class="tab active">Team Profiles</div><div class="tab">Billing</div></div>
+      <div class="h3">Existing teams (2)</div>
+      <table class="wf">
+        <thead><tr><th>Name</th><th>Allowed tools</th><th></th></tr></thead>
+        <tbody>
+          <tr><td>Support engineers</td><td>jsm_get_requests, jsm_add_comment_to_request, jira_search</td><td><span class="btn">Delete</span></td></tr>
+          <tr><td>Product managers</td><td>jira_search, jira_get_issue, confluence_search, confluence_get_page</td><td><span class="btn">Delete</span></td></tr>
+        </tbody>
+      </table>
+      <div class="h3">Assign users to a team</div>
+      <table class="wf">
+        <thead><tr><th>User</th><th>Team</th></tr></thead>
+        <tbody>
+          <tr><td>Apoorva Verma</td><td><span class="select">Product managers</span></td></tr>
+          <tr><td>Jane Smith</td><td><span class="select">Support engineers</span></td></tr>
+          <tr><td>Marcus Lee</td><td><span class="select">— none —</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</section>
+
+<!-- ─────────────────────────────────── BILLING ─────────────────────────────────── -->
+<section id="billing">
+
+  <div class="screen">
+    <h2>Billing — free plan</h2>
+    <p class="note">Current plan callout + 4 pricing tier cards, current one highlighted.</p>
+    <div class="frame">
+      <div class="chrome">Apps → AtlasAI MCP Bridge</div>
+      <div class="tabs"><div class="tab">Dashboard</div><div class="tab">Connect User</div><div class="tab">Custom Tools</div><div class="tab">Team Profiles</div><div class="tab active">Billing</div></div>
+      <div class="h3">Subscription & billing</div>
+      <div class="row" style="align-items: baseline;">
+        <span style="font-size: 13px; color: var(--muted);">Current plan:</span>
+        <span class="lozenge">Free</span>
+        <span style="font-size: 13px; color: var(--muted);">License: Inactive</span>
+      </div>
+
+      <div class="tier-grid">
+        <div class="tier current">
+          <h3>Free <span class="lozenge" style="font-size: 9px; vertical-align: middle;">Current</span></h3>
+          <p class="price">$0</p>
+          <ul><li>Read tools only</li><li>100 calls/hour</li></ul>
+        </div>
+        <div class="tier">
+          <h3>Standard</h3>
+          <p class="price">$8 / user / mo</p>
+          <ul><li>+ Write tools</li><li>+ Custom fields</li><li>1000 calls/hour</li></ul>
+          <div style="margin-top: 8px;"><span class="btn primary">Upgrade</span></div>
+        </div>
+        <div class="tier">
+          <h3>Pro</h3>
+          <p class="price">$18 / user / mo</p>
+          <ul><li>+ Custom tools</li><li>+ Team profiles</li><li>Unlimited calls</li></ul>
+          <div style="margin-top: 8px;"><span class="btn primary">Upgrade</span></div>
+        </div>
+        <div class="tier">
+          <h3>Enterprise</h3>
+          <p class="price">from $500/mo</p>
+          <ul><li>+ SLA & support</li><li>+ Data Center (roadmap)</li><li>Unlimited calls</li></ul>
+          <div style="margin-top: 8px;"><span class="btn">Contact sales</span></div>
+        </div>
+      </div>
+
+      <div class="msg" style="margin-top: 24px;">
+        <div class="title">Manage subscription</div>
+        Open <code class="inline">Atlassian Admin → Apps</code> to upgrade, downgrade, or cancel. Plan changes propagate automatically within ~6 hours.
+      </div>
+    </div>
+  </div>
+
+  <div class="screen">
+    <h2>Billing — Pro plan, trial active</h2>
+    <p class="note">Variant: trial countdown badge, current tier card highlighted on Pro.</p>
+    <div class="frame">
+      <div class="chrome">Apps → AtlasAI MCP Bridge</div>
+      <div class="tabs"><div class="tab">Dashboard</div><div class="tab">Connect User</div><div class="tab">Custom Tools</div><div class="tab">Team Profiles</div><div class="tab active">Billing</div></div>
+      <div class="h3">Subscription & billing</div>
+      <div class="row" style="align-items: baseline;">
+        <span style="font-size: 13px; color: var(--muted);">Current plan:</span>
+        <span class="lozenge pro">Pro</span>
+        <span class="lozenge warn" style="background: #FFFAE6; color: #974F0C;">Trial ends 12 Jun 2026</span>
+      </div>
+    </div>
+  </div>
+
+</section>
+
+<!-- ─────────────────────────────────── MCP CLIENT FLOW ─────────────────────────────────── -->
+<section id="mcp-flow">
+  <div class="screen">
+    <h2>MCP client perspective <span class="tag">not in admin UI</span></h2>
+    <p class="note">For context: what an end user sees inside Claude Desktop / Cursor after the admin has connected them.</p>
+    <div class="frame">
+      <div class="chrome">Claude Desktop → MCP tools</div>
+      <table class="wf">
+        <thead><tr><th>Tool</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code class="inline">jira_search</code></td><td>Search Jira issues with JQL</td></tr>
+          <tr><td><code class="inline">jira_get_issue</code></td><td>Fetch a single Jira issue by key</td></tr>
+          <tr><td><code class="inline">jira_create_issue</code></td><td>Create a new Jira issue</td></tr>
+          <tr><td><code class="inline">jsm_get_requests</code></td><td>List Jira Service Management requests</td></tr>
+          <tr><td><code class="inline">onboarding_doc</code></td><td>Returns the engineering onboarding page <em>(custom)</em></td></tr>
+          <tr><td>...</td><td>(scoped per team profile)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>
