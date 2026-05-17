@@ -122,13 +122,6 @@ const tileStyles = xcss({
   padding: 'space.200',
   borderRadius: 'radius.100',
   backgroundColor: 'elevation.surface.sunken',
-  flexGrow: 1,
-});
-
-const tierGridStyles = xcss({
-  display: 'grid',
-  gridTemplateColumns: 'repeat(4, 1fr)',
-  gap: 'space.200',
 });
 
 const tierCardStyles = xcss({
@@ -138,17 +131,27 @@ const tierCardStyles = xcss({
   borderWidth: 'border.width',
   borderStyle: 'solid',
   borderColor: 'color.border',
+  width: '260px',
 });
 
 const tierCardCurrentStyles = xcss({
+  padding: 'space.300',
+  borderRadius: 'radius.200',
+  backgroundColor: 'elevation.surface.raised',
   borderWidth: 'border.width.outline',
+  borderStyle: 'solid',
   borderColor: 'color.border.selected',
+  width: '260px',
 });
 
-const toolGridStyles = xcss({
-  display: 'grid',
-  gridTemplateColumns: 'repeat(3, 1fr)',
-  gap: 'space.100',
+const checkboxCellStyles = xcss({
+  width: '240px',
+});
+
+const summaryRowStyles = xcss({
+  padding: 'space.200',
+  borderRadius: 'radius.100',
+  backgroundColor: 'elevation.surface.sunken',
 });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -890,19 +893,20 @@ function TeamProfilesTab({
         </Box>
         <Stack space="space.100">
           <Label labelFor="tp-tools-grid">Allowed tools</Label>
-          <Box xcss={toolGridStyles}>
+          <Inline space="space.100" shouldWrap>
             {TOOL_OPTIONS.map((n) => (
-              <Checkbox
-                key={n}
-                label={<Code>{n}</Code> as any}
-                isChecked={!!allowed[n]}
-                onChange={(e: any) => {
-                  const checked = e.target.checked;
-                  setAllowed(prev => ({ ...prev, [n]: checked }));
-                }}
-              />
+              <Box key={n} xcss={checkboxCellStyles}>
+                <Checkbox
+                  label={<Code>{n}</Code> as any}
+                  isChecked={!!allowed[n]}
+                  onChange={(e: any) => {
+                    const checked = e.target.checked;
+                    setAllowed(prev => ({ ...prev, [n]: checked }));
+                  }}
+                />
+              </Box>
             ))}
-          </Box>
+          </Inline>
           <Inline space="space.100">
             <Button appearance="subtle" spacing="compact" onClick={selectAll}>Select all</Button>
             <Button appearance="subtle" spacing="compact" onClick={clearAll}>Clear</Button>
@@ -1053,69 +1057,59 @@ function BillingTab({ status, err, onReload }: {
     <Stack space="space.400">
       <Heading size="medium">Subscription & billing</Heading>
 
-      <Inline space="space.200" alignBlock="center" shouldWrap>
-        <Text color="color.text.subtlest">Current plan</Text>
-        <Lozenge appearance={tier.appearance}>{tier.label}</Lozenge>
-        <Lozenge appearance={status.active ? 'success' : 'removed'}>
-          License {status.active ? 'active' : 'inactive'}
-        </Lozenge>
-        {status.trialEndDate && (
-          <Lozenge
-            appearance="moved"
-            
-            aria-label={`Trial ends on ${formatTrialDate(status.trialEndDate)}`}
-          >
-            Trial ends {formatTrialDate(status.trialEndDate)}
+      <Box xcss={summaryRowStyles}>
+        <Inline space="space.200" alignBlock="center" shouldWrap>
+          <Text color="color.text.subtlest">Current plan</Text>
+          <Lozenge appearance={tier.appearance}>{tier.label}</Lozenge>
+          <Lozenge appearance={status.active ? 'success' : 'removed'}>
+            License {status.active ? 'active' : 'inactive'}
           </Lozenge>
-        )}
-      </Inline>
+          {status.trialEndDate && (
+            <Lozenge appearance="moved">
+              Trial ends {formatTrialDate(status.trialEndDate)}
+            </Lozenge>
+          )}
+        </Inline>
+      </Box>
 
       <Heading size="small">Compare plans</Heading>
 
-      <Box xcss={tierGridStyles}>
+      <Inline space="space.200" shouldWrap alignBlock="stretch">
         {TIERS.map((t) => {
           const isCurrent = t.id === status.plan;
+          const tierLoz = PLAN_LOZENGE[t.id];
           return (
-            <Box key={t.id} xcss={isCurrent ? [tierCardStyles, tierCardCurrentStyles] : tierCardStyles}>
+            <Box key={t.id} xcss={isCurrent ? tierCardCurrentStyles : tierCardStyles}>
               <Stack space="space.200">
-                <Inline space="space.100" alignBlock="center">
-                  <Heading size="small">{t.name}</Heading>
-                  {isCurrent && (
-                    <Lozenge
-                      appearance="inprogress"
-                      
-                      aria-label="Current plan"
-                    >
-                      Current
-                    </Lozenge>
-                  )}
+                <Inline space="space.100" alignBlock="center" spread="space-between">
+                  <Inline space="space.100" alignBlock="center">
+                    <Lozenge appearance={tierLoz.appearance}>{tierLoz.label}</Lozenge>
+                  </Inline>
+                  {isCurrent && <Lozenge appearance="inprogress">Current</Lozenge>}
                 </Inline>
                 <Heading size="large">{t.price}</Heading>
-                <Stack space="space.100">
+                <Stack space="space.050">
                   {t.inclusions.map((line) => (
                     <Text key={line} size="small">{line}</Text>
                   ))}
                 </Stack>
+                {isCurrent && (
+                  <Text size="small" color="color.text.subtlest">Your current plan</Text>
+                )}
                 {!isCurrent && t.cta === 'upgrade' && (
-                  <Inline>
-                    <Button appearance="primary">Upgrade</Button>
-                  </Inline>
+                  <Button appearance="primary" shouldFitContainer>Upgrade</Button>
                 )}
                 {!isCurrent && t.cta === 'contact' && (
-                  <Inline>
-                    <Button>Contact sales</Button>
-                  </Inline>
+                  <Button shouldFitContainer>Contact sales</Button>
                 )}
                 {!isCurrent && t.cta === 'downgrade' && (
-                  <Inline>
-                    <Button appearance="subtle">Downgrade</Button>
-                  </Inline>
+                  <Button appearance="subtle" shouldFitContainer>Downgrade</Button>
                 )}
               </Stack>
             </Box>
           );
         })}
-      </Box>
+      </Inline>
 
       <SectionMessage appearance="information" title="Manage your subscription in Atlassian Admin">
         <Text>Plan changes are made in Atlassian Admin → Apps → JiraLink AI. Upgrades propagate to this page within about six hours.</Text>
