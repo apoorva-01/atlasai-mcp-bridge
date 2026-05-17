@@ -82,4 +82,13 @@ describe('jira_search', () => {
     const url = decodeURIComponent(mockRequest.mock.calls[0][0]);
     expect(url).toContain('text ~ "path\\\\to\\\\thing"');
   });
+
+  test('uses non-deprecated /search/jql endpoint', async () => {
+    const mockRequest = jest.fn().mockResolvedValue({
+      json: () => Promise.resolve({ issues: [] })
+    });
+    (api.asApp as jest.Mock).mockReturnValue({ requestJira: mockRequest });
+    await jiraSearch({ query: 'x' }, user);
+    expect(mockRequest.mock.calls[0][0]).toContain('/rest/api/3/search/jql');
+  });
 });

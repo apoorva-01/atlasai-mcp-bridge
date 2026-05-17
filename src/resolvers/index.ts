@@ -12,11 +12,27 @@ import {
 const resolver = new Resolver();
 const TOKEN_TTL_MS = 30 * 24 * 3_600_000;
 
-resolver.define('listConnections', async () => {
+async function requireAdmin(accountId: string): Promise<void> {
+  const res = await api.asApp().requestJira(
+    route`/rest/api/3/user/permission/search?accountId=${accountId}&permissions=ADMINISTER` as any
+  );
+  const data: any = await res.json();
+  if (!Array.isArray(data) || data.length === 0) {
+    throw new Error('Admin permission required');
+  }
+}
+
+resolver.define('listConnections', async ({ context }) => {
+  const callerAccountId = (context as any).accountId;
+  if (!callerAccountId) throw new Error('Cannot resolve caller identity');
+  await requireAdmin(callerAccountId);
   return await listPublicUserConnections();
 });
 
-resolver.define('searchJiraUsers', async ({ payload }) => {
+resolver.define('searchJiraUsers', async ({ payload, context }) => {
+  const callerAccountId = (context as any).accountId;
+  if (!callerAccountId) throw new Error('Cannot resolve caller identity');
+  await requireAdmin(callerAccountId);
   const q = String((payload as any)?.query ?? '').trim().slice(0, 100);
   if (q.length === 0) return [];
   const res = await api.asApp().requestJira(
@@ -26,6 +42,9 @@ resolver.define('searchJiraUsers', async ({ payload }) => {
 });
 
 resolver.define('connectUser', async ({ payload, context }) => {
+  const callerAccountId = (context as any).accountId;
+  if (!callerAccountId) throw new Error('Cannot resolve caller identity');
+  await requireAdmin(callerAccountId);
   const { atlassianId, displayName, email } = payload as {
     atlassianId: string;
     displayName: string;
