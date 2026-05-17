@@ -5,3 +5,6 @@ dist/
 .DS_Store
 static/admin-ui/dist/
 coverage/
+.env
+.env.*
+*.tsbuildinfo

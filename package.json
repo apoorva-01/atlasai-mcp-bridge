@@ -8,7 +8,7 @@
     "build:ui": "cd static/admin-ui && npm install && npm run build",
     "test": "jest",
     "test:watch": "jest --watch",
-    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
     "deploy": "forge deploy",
     "install:app": "forge install",
     "tunnel": "forge tunnel"
