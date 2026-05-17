@@ -59,5 +59,6 @@ export const jiraTransitionIssueTool: ToolDefinition = {
     required: ['issueKey']
   },
   handler: jiraTransitionIssue,
-  requiredPlan: 'standard'
+  requiredPlan: 'standard',
+  requiredScopes: ['jira.write'],
 };

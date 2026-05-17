@@ -57,5 +57,6 @@ export const jiraSearchTool: ToolDefinition = {
     required: ['query']
   },
   handler: jiraSearch,
-  requiredPlan: 'free'
+  requiredPlan: 'free',
+  requiredScopes: ['jira.read'],
 };

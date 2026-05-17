@@ -76,6 +76,20 @@ describe('tools/registry', () => {
     }
   });
 
+  test('getToolsForUser filters by scopes when provided', async () => {
+    const user = { id: 'u', installationId: 'inst', plan: 'pro' as const, teamId: null };
+    const readOnly = await getToolsForUser(user, ['jira.read']);
+    expect(readOnly.map(t => t.name)).toContain('jira_search');
+    expect(readOnly.map(t => t.name)).not.toContain('jira_create_issue');
+  });
+
+  test('getToolsForUser without scopes returns all plan-allowed tools (backwards compatibility)', async () => {
+    const user = { id: 'u', installationId: 'inst', plan: 'pro' as const, teamId: null };
+    const all = await getToolsForUser(user);
+    expect(all.map(t => t.name)).toContain('jira_search');
+    expect(all.map(t => t.name)).toContain('jira_create_issue');
+  });
+
   it('team profile filters merged tools down to the allowed list', async () => {
     (teamProfiles.getTeamProfile as jest.Mock).mockResolvedValueOnce({
       id: 'team-1', installationId: 'i', name: 'Support',

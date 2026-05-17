@@ -40,5 +40,6 @@ export const confluenceSearchTool: ToolDefinition = {
     required: ['query']
   },
   handler: confluenceSearch,
-  requiredPlan: 'free'
+  requiredPlan: 'free',
+  requiredScopes: ['confluence.read'],
 };

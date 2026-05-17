@@ -38,4 +38,5 @@ export const jsmAddCommentTool: ToolDefinition = {
   },
   handler: jsmAddComment,
   requiredPlan: 'standard',
+  requiredScopes: ['jsm.write'],
 };

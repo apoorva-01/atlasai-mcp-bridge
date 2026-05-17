@@ -46,5 +46,6 @@ export const jiraAddCommentTool: ToolDefinition = {
     required: ['issueKey', 'body']
   },
   handler: jiraAddComment,
-  requiredPlan: 'standard'
+  requiredPlan: 'standard',
+  requiredScopes: ['jira.write'],
 };

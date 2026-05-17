@@ -58,5 +58,6 @@ export const jiraGetIssueTool: ToolDefinition = {
     required: ['issueKey']
   },
   handler: jiraGetIssue,
-  requiredPlan: 'free'
+  requiredPlan: 'free',
+  requiredScopes: ['jira.read'],
 };

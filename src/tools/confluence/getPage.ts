@@ -39,5 +39,6 @@ export const confluenceGetPageTool: ToolDefinition = {
     required: ['pageId']
   },
   handler: confluenceGetPage,
-  requiredPlan: 'free'
+  requiredPlan: 'free',
+  requiredScopes: ['confluence.read'],
 };

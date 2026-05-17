@@ -53,4 +53,5 @@ export const jsmGetRequestTool: ToolDefinition = {
   },
   handler: jsmGetRequest,
   requiredPlan: 'standard',
+  requiredScopes: ['jsm.read'],
 };

@@ -60,5 +60,6 @@ export const confluenceCreatePageTool: ToolDefinition = {
     required: ['spaceId', 'title', 'body']
   },
   handler: confluenceCreatePage,
-  requiredPlan: 'standard'
+  requiredPlan: 'standard',
+  requiredScopes: ['confluence.write'],
 };

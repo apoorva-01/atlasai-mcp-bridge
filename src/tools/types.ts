@@ -6,6 +6,7 @@ export interface ToolDefinition {
   inputSchema: { type: 'object'; properties: Record<string, any>; required?: string[] };
   handler: ToolHandler;
   requiredPlan: 'free' | 'standard' | 'pro' | 'enterprise';
+  requiredScopes: string[];
 }
 
 export type ToolHandler = (input: any, user: UserContext) => Promise<ToolResult>;

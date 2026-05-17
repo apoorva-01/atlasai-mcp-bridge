@@ -44,4 +44,5 @@ export const jsmCreateRequestTool: ToolDefinition = {
   },
   handler: jsmCreateRequest,
   requiredPlan: 'standard',
+  requiredScopes: ['jsm.write'],
 };

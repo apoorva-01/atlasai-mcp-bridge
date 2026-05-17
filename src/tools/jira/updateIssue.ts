@@ -49,5 +49,6 @@ export const jiraUpdateIssueTool: ToolDefinition = {
     required: ['issueKey', 'fields']
   },
   handler: jiraUpdateIssue,
-  requiredPlan: 'standard'
+  requiredPlan: 'standard',
+  requiredScopes: ['jira.write'],
 };

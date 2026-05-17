@@ -30,6 +30,7 @@ export function rowToToolDefinition(row: CustomToolRow): ToolDefinition {
     inputSchema: { type: 'object', properties: {} },
     handler,
     requiredPlan: row.required_plan,
+    requiredScopes: ['custom_tools.use'],
   };
 }
 

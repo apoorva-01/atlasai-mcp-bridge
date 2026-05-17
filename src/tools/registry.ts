@@ -29,8 +29,11 @@ function planAllows(userPlan: string, requiredPlan: string): boolean {
   return PLAN_ORDER.indexOf(userPlan) >= PLAN_ORDER.indexOf(requiredPlan);
 }
 
-export async function getToolsForUser(user: UserContext): Promise<ToolDefinition[]> {
-  const builtIn = BUILT_IN_TOOLS.filter(t => planAllows(user.plan, t.requiredPlan));
+export async function getToolsForUser(
+  user: UserContext,
+  scopes?: string[],
+): Promise<ToolDefinition[]> {
+  const planFiltered = BUILT_IN_TOOLS.filter(t => planAllows(user.plan, t.requiredPlan));
 
   let custom: ToolDefinition[] = [];
   if (planAllows(user.plan, 'pro')) {
@@ -38,7 +41,11 @@ export async function getToolsForUser(user: UserContext): Promise<ToolDefinition
       .filter(t => planAllows(user.plan, t.requiredPlan));
   }
 
-  const merged = [...builtIn, ...custom];
+  let merged = [...planFiltered, ...custom];
+
+  if (scopes !== undefined) {
+    merged = merged.filter(t => t.requiredScopes.every(rs => scopes.includes(rs)));
+  }
 
   if (user.teamId) {
     const team = await getTeamProfile(user.installationId, user.teamId);

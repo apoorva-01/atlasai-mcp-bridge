@@ -73,5 +73,6 @@ export const jiraCreateIssueTool: ToolDefinition = {
     required: ['projectKey', 'issueType', 'summary']
   },
   handler: jiraCreateIssue,
-  requiredPlan: 'standard'
+  requiredPlan: 'standard',
+  requiredScopes: ['jira.write'],
 };
