@@ -67,19 +67,11 @@ permissions:
         - 'https://api.atlassian.com'
 environment:
   variables:
-    - key: OAUTH_AUTHORIZE_URL
-      description: Full URL of the oauth-authorize web trigger (set after trigger creation)
-    - key: OAUTH_TOKEN_URL
-      description: Full URL of the oauth-token web trigger
-    - key: OAUTH_REGISTER_URL
-      description: Full URL of the oauth-register web trigger
-    - key: OAUTH_REVOKE_URL
-      description: Full URL of the oauth-revoke web trigger
-    - key: OAUTH_CALLBACK_URL
-      description: Full URL of the oauth-callback web trigger (used as redirect_uri to Atlassian)
-    - key: OAUTH_ISSUER
-      description: Issuer URL for OAuth discovery (usually the discovery trigger base, e.g. https://abc.hello.atlassian-dev.net)
-    - key: ATLASSIAN_3LO_CLIENT_ID
-      description: Client ID from developer.atlassian.com 3LO app
-    - key: ATLASSIAN_3LO_CLIENT_SECRET
-      description: Client secret from developer.atlassian.com 3LO app
+    - OAUTH_AUTHORIZE_URL
+    - OAUTH_TOKEN_URL
+    - OAUTH_REGISTER_URL
+    - OAUTH_REVOKE_URL
+    - OAUTH_CALLBACK_URL
+    - OAUTH_ISSUER
+    - ATLASSIAN_3LO_CLIENT_ID
+    - ATLASSIAN_3LO_CLIENT_SECRET

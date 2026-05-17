@@ -88,8 +88,9 @@ export async function handler(event: WebtriggerEvent): Promise<HttpResponse> {
         return mcpError(403, `Tool '${name}' requires the ${tool.requiredPlan} plan`, req.id);
       }
 
-      if (user.scopes !== null) {
-        const missing = tool.requiredScopes.filter((s) => !user.scopes!.includes(s));
+      const userScopes = user.scopes;
+      if (userScopes !== null) {
+        const missing = tool.requiredScopes.filter((s) => !userScopes.includes(s));
         if (missing.length > 0) {
           await writeAuditRow({
             userId: user.id, toolName: name, mcpMethod: 'tools/call',
