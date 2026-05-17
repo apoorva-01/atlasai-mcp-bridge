@@ -6,6 +6,10 @@ function looksLikeJql(q: string): boolean {
   return /=|ORDER BY/i.test(q);
 }
 
+function escapeJqlString(s: string): string {
+  return s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
 export async function jiraSearch(
   input: { query: string; projectKey?: string; maxResults?: number },
   _user: UserContext
@@ -13,9 +17,9 @@ export async function jiraSearch(
   const max = Math.min(input.maxResults ?? 10, 20);
   let jql = looksLikeJql(input.query)
     ? input.query
-    : `text ~ "${input.query.replace(/"/g, '\\"')}" ORDER BY updated DESC`;
-  if (input.projectKey && !looksLikeJql(input.query)) {
-    jql = `project = ${input.projectKey} AND ${jql}`;
+    : `text ~ "${escapeJqlString(input.query)}" ORDER BY updated DESC`;
+  if (input.projectKey) {
+    jql = `project = ${input.projectKey} AND (${jql})`;
   }
 
   const url = `/rest/api/3/search?jql=${encodeURIComponent(jql)}&maxResults=${max}&fields=summary,status,assignee,priority`;
@@ -32,7 +36,7 @@ export async function jiraSearch(
   const lines = data.issues.map((i: any) => {
     const assignee = i.fields.assignee?.displayName ?? 'Unassigned';
     const priority = i.fields.priority?.name ?? '—';
-    return `${i.key}  [${i.fields.status.name}]  ${i.fields.summary}  (assignee: ${assignee}, priority: ${priority})`;
+    return `${i.key}  [${i.fields.status?.name ?? '—'}]  ${i.fields.summary}  (assignee: ${assignee}, priority: ${priority})`;
   });
   const text = lines.length === 0 ? 'No issues found.' : lines.join('\n');
 

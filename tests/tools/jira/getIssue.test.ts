@@ -10,7 +10,7 @@ describe('jira_get_issue', () => {
     expect(jiraGetIssueTool.inputSchema.required).toEqual(['issueKey']);
   });
 
-  test('calls correct endpoint with expand=renderedFields,changelog', async () => {
+  test('calls correct endpoint with expand=renderedFields', async () => {
     const mockRequest = jest.fn().mockResolvedValue({
       json: () => Promise.resolve({
         key: 'AUTH-1',
@@ -30,9 +30,33 @@ describe('jira_get_issue', () => {
     const result = await jiraGetIssue({ issueKey: 'AUTH-1' }, user);
 
     expect(mockRequest.mock.calls[0][0]).toContain('/rest/api/3/issue/AUTH-1');
-    expect(mockRequest.mock.calls[0][0]).toContain('expand=renderedFields%2Cchangelog');
+    expect(mockRequest.mock.calls[0][0]).toContain('expand=renderedFields');
+    expect(mockRequest.mock.calls[0][0]).not.toContain('changelog');
     expect(result.content[0].text).toContain('AUTH-1');
     expect(result.content[0].text).toContain('Jane');
+  });
+
+  test('prefers renderedFields.description over ADF', async () => {
+    const mockRequest = jest.fn().mockResolvedValue({
+      json: () => Promise.resolve({
+        key: 'AUTH-2',
+        renderedFields: { description: '<p>Hello <b>HTML</b></p>' },
+        fields: {
+          summary: 's',
+          description: { content: [{ type: 'doc' }] },
+          status: { name: 'Open' },
+          assignee: null,
+          reporter: null,
+          priority: null,
+          comment: { comments: [] }
+        }
+      })
+    });
+    (api.asApp as jest.Mock).mockReturnValue({ requestJira: mockRequest });
+
+    const result = await jiraGetIssue({ issueKey: 'AUTH-2' }, user);
+    expect(result.content[0].text).toContain('Hello HTML');
+    expect(result.content[0].text).not.toContain('<b>');
   });
 
   test('includes last 10 comments', async () => {

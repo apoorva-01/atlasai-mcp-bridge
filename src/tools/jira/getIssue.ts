@@ -1,12 +1,13 @@
 import api, { route } from '@forge/api';
 import { ToolDefinition, ToolResult } from '../types';
 import { UserContext } from '../../auth/userContext';
+import { stripHtml } from '../util';
 
 export async function jiraGetIssue(
   input: { issueKey: string },
   _user: UserContext
 ): Promise<ToolResult> {
-  const url = `/rest/api/3/issue/${encodeURIComponent(input.issueKey)}?expand=${encodeURIComponent('renderedFields,changelog')}`;
+  const url = `/rest/api/3/issue/${encodeURIComponent(input.issueKey)}?expand=${encodeURIComponent('renderedFields')}`;
   const res = await api.asApp().requestJira(route`${url}` as any);
   const data: any = await res.json();
 
@@ -22,6 +23,11 @@ export async function jiraGetIssue(
     `  - [${c.created}] ${c.author?.displayName ?? '?'}: ${typeof c.body === 'string' ? c.body : JSON.stringify(c.body)}`
   );
 
+  const renderedDesc = data.renderedFields?.description;
+  const description = typeof renderedDesc === 'string'
+    ? stripHtml(renderedDesc)
+    : (typeof f.description === 'string' ? f.description : JSON.stringify(f.description ?? ''));
+
   const text = [
     `${data.key}: ${f.summary}`,
     `Status: ${f.status?.name ?? '—'}`,
@@ -30,7 +36,7 @@ export async function jiraGetIssue(
     `Priority: ${f.priority?.name ?? '—'}`,
     '',
     'Description:',
-    typeof f.description === 'string' ? f.description : JSON.stringify(f.description ?? ''),
+    description,
     '',
     `Comments (last ${comments.length}):`,
     ...comments

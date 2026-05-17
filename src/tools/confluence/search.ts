@@ -7,7 +7,7 @@ export async function confluenceSearch(
   _user: UserContext
 ): Promise<ToolResult> {
   const max = Math.min(input.maxResults ?? 10, 20);
-  const escaped = input.query.replace(/"/g, '\\"');
+  const escaped = input.query.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
   const cql = `text~"${escaped}" AND type=page`;
   const url = `/wiki/rest/api/content/search?cql=${encodeURIComponent(cql)}&limit=${max}&expand=space,history.lastUpdated`;
   const res = await api.asApp().requestConfluence(route`${url}` as any);

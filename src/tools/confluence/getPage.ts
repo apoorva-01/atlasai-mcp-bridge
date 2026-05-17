@@ -1,20 +1,7 @@
 import api, { route } from '@forge/api';
 import { ToolDefinition, ToolResult } from '../types';
 import { UserContext } from '../../auth/userContext';
-
-function stripHtml(html: string): string {
-  return html
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
+import { stripHtml } from '../util';
 
 export async function confluenceGetPage(
   input: { pageId: string },

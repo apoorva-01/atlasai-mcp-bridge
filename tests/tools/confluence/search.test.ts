@@ -41,4 +41,15 @@ describe('confluence_search', () => {
     const result = await confluenceSearch({ query: 'x' }, user);
     expect(result.content[0].text).toContain('No pages found');
   });
+
+  test('escapes backslashes in CQL', async () => {
+    const mockRequest = jest.fn().mockResolvedValue({
+      json: () => Promise.resolve({ results: [] })
+    });
+    (api.asApp as jest.Mock).mockReturnValue({ requestConfluence: mockRequest });
+
+    await confluenceSearch({ query: 'a\\b' }, user);
+    const url = decodeURIComponent(mockRequest.mock.calls[0][0]);
+    expect(url).toContain('text~"a\\\\b"');
+  });
 });

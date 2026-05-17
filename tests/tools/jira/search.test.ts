@@ -60,4 +60,26 @@ describe('jira_search', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('bad jql');
   });
+
+  test('always scopes by projectKey even when query is JQL', async () => {
+    const mockRequest = jest.fn().mockResolvedValue({
+      json: () => Promise.resolve({ issues: [] })
+    });
+    (api.asApp as jest.Mock).mockReturnValue({ requestJira: mockRequest });
+
+    await jiraSearch({ query: 'status = Open', projectKey: 'AUTH' }, user);
+    const url = decodeURIComponent(mockRequest.mock.calls[0][0]);
+    expect(url).toContain('project = AUTH AND (status = Open)');
+  });
+
+  test('escapes backslashes in natural-language query', async () => {
+    const mockRequest = jest.fn().mockResolvedValue({
+      json: () => Promise.resolve({ issues: [] })
+    });
+    (api.asApp as jest.Mock).mockReturnValue({ requestJira: mockRequest });
+
+    await jiraSearch({ query: 'path\\to\\thing' }, user);
+    const url = decodeURIComponent(mockRequest.mock.calls[0][0]);
+    expect(url).toContain('text ~ "path\\\\to\\\\thing"');
+  });
 });
