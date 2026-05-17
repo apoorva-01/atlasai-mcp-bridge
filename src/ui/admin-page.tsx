@@ -446,10 +446,10 @@ function ConnectUserTab({ connectionsCount }: { connectionsCount: number | null 
         >
           <Stack space="space.200">
             <Text>
-              <strong>Step 1.</strong> In Forge, run <Code>forge webtrigger</Code> and select the <Code>mcp-endpoint</Code> trigger.
+              Step 1. In Forge, run <Code>forge webtrigger</Code> and select the <Code>mcp-endpoint</Code> trigger.
             </Text>
             <Text>
-              <strong>Step 2.</strong> Paste the snippet below into the AI client's MCP config, replacing <Code>{'<YOUR_WEB_TRIGGER_URL>'}</Code> with that URL.
+              Step 2. Paste the snippet below into the AI client's MCP config, replacing <Code>{'<YOUR_WEB_TRIGGER_URL>'}</Code> with that URL.
             </Text>
             <Code>{snippet}</Code>
             <Inline space="space.100" alignBlock="center">
