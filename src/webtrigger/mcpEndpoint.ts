@@ -3,6 +3,8 @@ import { checkRateLimit } from '../storage/rateLimiter';
 import { findTool, getToolsForUser } from '../tools/registry';
 import { mcpResult, mcpError, parseRequest, HttpResponse } from './mcpProtocol';
 import { getTokenSecret } from '../auth/getSecret';
+import { resolvePlanFromLicense, ForgeLicense } from '../billing/license';
+import { setCachedPlan } from '../billing/planCache';
 
 interface WebtriggerEvent {
   headers: Record<string, string | string[] | undefined>;
@@ -27,6 +29,16 @@ export async function handler(event: WebtriggerEvent): Promise<HttpResponse> {
 
   const user = await resolveUserFromToken(token, secret);
   if (!user) return mcpError(401, 'Invalid or expired token');
+
+  // Refresh the installation plan from the runtime license (if Forge gave us one).
+  const license = (event as any).context?.license as ForgeLicense | undefined;
+  if (license) {
+    const livePlan = resolvePlanFromLicense(license);
+    if (livePlan !== user.plan) {
+      await setCachedPlan(user.installationId, livePlan);
+      user.plan = livePlan;
+    }
+  }
 
   const allowed = await checkRateLimit(user.id, user.plan);
   if (!allowed) return mcpError(429, 'Rate limit exceeded');

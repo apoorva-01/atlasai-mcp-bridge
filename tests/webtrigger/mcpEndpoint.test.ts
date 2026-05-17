@@ -33,6 +33,7 @@ describe('mcpEndpoint.handler', () => {
     }, SECRET);
     (kvs.get as jest.Mock)
       .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(0);
 
     const res = await handler(makeEvent(
@@ -49,6 +50,7 @@ describe('mcpEndpoint.handler', () => {
     }, SECRET);
     (kvs.get as jest.Mock)
       .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(0);
 
     const res = await handler(makeEvent(
@@ -67,6 +69,7 @@ describe('mcpEndpoint.handler', () => {
     }, SECRET);
     (kvs.get as jest.Mock)
       .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(0);
 
     const res = await handler(makeEvent(
@@ -86,6 +89,7 @@ describe('mcpEndpoint.handler', () => {
     }, SECRET);
     (kvs.get as jest.Mock)
       .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(100);
 
     const res = await handler(makeEvent(
@@ -101,6 +105,7 @@ describe('mcpEndpoint.handler', () => {
     }, SECRET);
     (kvs.get as jest.Mock)
       .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(0);
 
     const api = require('@forge/api').default;
@@ -125,6 +130,7 @@ describe('mcpEndpoint.handler', () => {
     }, SECRET);
     (kvs.get as jest.Mock)
       .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(0);
 
     const res = await handler(makeEvent(
@@ -142,6 +148,7 @@ describe('mcpEndpoint.handler', () => {
     }, SECRET);
     (kvs.get as jest.Mock)
       .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(0);
 
     const res = await handler(makeEvent(
@@ -160,6 +167,7 @@ describe('mcpEndpoint.handler', () => {
     }, SECRET);
     (kvs.get as jest.Mock)
       .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(0);
 
     // Make the underlying jira API throw
@@ -181,5 +189,53 @@ describe('mcpEndpoint.handler', () => {
     expect(body.error.message).toContain('boom');
     expect(errSpy).toHaveBeenCalled();
     errSpy.mockRestore();
+  });
+
+  test('plan cache overrides token-embedded plan tier', async () => {
+    const token = signToken({
+      userId: 'u', installationId: 'i', plan: 'free',
+      expiry: Date.now() + 60_000
+    }, SECRET);
+    (kvs.get as jest.Mock)
+      .mockResolvedValueOnce({ active: true })       // user_token
+      .mockResolvedValueOnce({ plan: 'standard' })   // plan cache hit
+      .mockResolvedValueOnce(0);                     // rate_limit
+
+    const res = await handler(makeEvent(
+      { jsonrpc: '2.0', id: 11, method: 'tools/list' }, token
+    ));
+    const body = JSON.parse(res.body);
+    const names = body.result.tools.map((t: any) => t.name);
+    expect(names).toEqual(expect.arrayContaining([
+      'jira_search', 'jira_create_issue', 'jira_update_issue',
+      'jira_transition_issue', 'jira_add_comment', 'confluence_create_page'
+    ]));
+  });
+
+  test('event.context.license refreshes plan cache when it differs', async () => {
+    const token = signToken({
+      userId: 'u', installationId: 'i', plan: 'free',
+      expiry: Date.now() + 60_000
+    }, SECRET);
+    (kvs.get as jest.Mock)
+      .mockResolvedValueOnce({ active: true })   // user_token
+      .mockResolvedValueOnce(null)               // plan cache empty
+      .mockResolvedValueOnce(0);                 // rate_limit
+    (kvs.set as jest.Mock).mockClear();
+
+    const event = {
+      headers: { authorization: `Bearer ${token}` },
+      queryParameters: {},
+      body: JSON.stringify({ jsonrpc: '2.0', id: 12, method: 'tools/list' }),
+      context: { license: { active: true, edition: 'pro' } },
+    } as any;
+    const res = await handler(event);
+    expect(res.statusCode).toBe(200);
+    // setCachedPlan was called with the live plan
+    expect(kvs.set).toHaveBeenCalledWith(
+      'plan:i',
+      { plan: 'pro' },
+      expect.objectContaining({ ttl: expect.anything() })
+    );
   });
 });

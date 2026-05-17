@@ -1,10 +1,11 @@
 import { kvs } from '@forge/kvs';
 import { verifyToken, hashToken } from './tokenManager';
+import { getCachedPlan, PlanTier } from '../billing/planCache';
 
 export interface UserContext {
   id: string;
   installationId: string;
-  plan: 'free' | 'standard' | 'pro' | 'enterprise';
+  plan: PlanTier;
 }
 
 export async function resolveUserFromToken(
@@ -17,9 +18,13 @@ export async function resolveUserFromToken(
   const record = await kvs.get<{ active: boolean }>(`user_token:${hashToken(token)}`);
   if (!record || !record.active) return null;
 
+  // Prefer the installation's current plan over the token's frozen plan.
+  // Why: token has a 30-day TTL; upgrades/downgrades must take effect immediately.
+  const installationPlan = await getCachedPlan(payload.installationId);
+
   return {
     id: payload.userId,
     installationId: payload.installationId,
-    plan: payload.plan
+    plan: installationPlan ?? payload.plan,
   };
 }
