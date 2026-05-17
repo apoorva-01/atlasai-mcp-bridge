@@ -7,15 +7,19 @@ modules:
       engine: mysql
   jira:globalPage:
     - key: atlasai-admin
-      function: adminPage
       title: AtlasAI MCP Bridge
+      resource: admin
+      render: native
+      resolver:
+        function: adminResolver
   function:
     - key: mcpEndpoint
       handler: webtrigger/mcpEndpoint.handler
-    - key: adminPage
-      handler: ui/index.run
     - key: adminResolver
       handler: resolvers/index.handler
+resources:
+  - key: admin
+    path: src/ui/index.tsx
 app:
   runtime:
     name: nodejs22.x
