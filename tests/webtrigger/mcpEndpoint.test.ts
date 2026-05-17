@@ -238,4 +238,26 @@ describe('mcpEndpoint.handler', () => {
       expect.objectContaining({ ttl: expect.anything() })
     );
   });
+
+  test('429 response includes a Retry-After header', async () => {
+    const token = signToken({
+      userId: 'u', installationId: 'i', plan: 'free',
+      expiry: Date.now() + 60_000
+    }, SECRET);
+    (kvs.get as jest.Mock).mockReset();
+    (kvs.get as jest.Mock)
+      .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(100);
+
+    const res = await handler(makeEvent(
+      { jsonrpc: '2.0', id: 13, method: 'tools/list' }, token
+    ));
+    expect(res.statusCode).toBe(429);
+    expect(res.headers['Retry-After']).toBeDefined();
+    expect(Array.isArray(res.headers['Retry-After'])).toBe(true);
+    const [secondsStr] = res.headers['Retry-After'] as string[];
+    expect(Number(secondsStr)).toBeGreaterThan(0);
+    expect(Number(secondsStr)).toBeLessThanOrEqual(3600);
+  });
 });

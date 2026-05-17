@@ -40,8 +40,12 @@ export async function handler(event: WebtriggerEvent): Promise<HttpResponse> {
     }
   }
 
-  const allowed = await checkRateLimit(user.id, user.plan);
-  if (!allowed) return mcpError(429, 'Rate limit exceeded');
+  const rl = await checkRateLimit(user.id, user.plan);
+  if (!rl.allowed) {
+    return mcpError(429, 'Rate limit exceeded', null, undefined, {
+      'Retry-After': [String(rl.retryAfter ?? 60)]
+    });
+  }
 
   const req = parseRequest(event.body);
   if (!req) return mcpError(400, 'Malformed JSON-RPC request');
