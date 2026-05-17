@@ -5,6 +5,7 @@ import { mcpResult, mcpError, parseRequest, HttpResponse } from './mcpProtocol';
 import { getTokenSecret } from '../auth/getSecret';
 import { resolvePlanFromLicense, ForgeLicense } from '../billing/license';
 import { setCachedPlan } from '../billing/planCache';
+import { writeAuditRow } from '../storage/auditLog';
 
 interface WebtriggerEvent {
   headers: Record<string, string | string[] | undefined>;
@@ -76,10 +77,31 @@ export async function handler(event: WebtriggerEvent): Promise<HttpResponse> {
       if (typeof name !== 'string') return mcpError(400, 'tools/call requires params.name', req.id);
       const tool = findTool(name);
       if (!tool) return mcpError(404, `Unknown tool: ${name}`, req.id);
+
+      const PLAN_ORDER = ['free', 'standard', 'pro', 'enterprise'];
+      if (PLAN_ORDER.indexOf(user.plan) < PLAN_ORDER.indexOf(tool.requiredPlan)) {
+        await writeAuditRow({
+          userId: user.id, toolName: name, mcpMethod: 'tools/call',
+          inputSummary: '', resultStatus: 'denied', durationMs: 0,
+        });
+        return mcpError(403, `Tool '${name}' requires the ${tool.requiredPlan} plan`, req.id);
+      }
+
+      const t0 = Date.now();
       try {
         const result = await tool.handler(args, user);
+        await writeAuditRow({
+          userId: user.id, toolName: name, mcpMethod: 'tools/call',
+          inputSummary: summarizeInput(args), resultStatus: result.isError ? 'err' : 'ok',
+          durationMs: Date.now() - t0,
+        });
         return mcpResult(req.id, result);
       } catch (err: any) {
+        await writeAuditRow({
+          userId: user.id, toolName: name, mcpMethod: 'tools/call',
+          inputSummary: summarizeInput(args), resultStatus: 'err',
+          durationMs: Date.now() - t0,
+        });
         console.error(`Tool ${name} threw:`, err);
         return mcpError(500, `Tool execution failed: ${err?.message ?? 'unknown error'}`, req.id);
       }
@@ -87,5 +109,13 @@ export async function handler(event: WebtriggerEvent): Promise<HttpResponse> {
 
     default:
       return mcpError(404, `Unknown method: ${req.method}`, req.id);
+  }
+}
+
+function summarizeInput(args: unknown): string {
+  try {
+    return JSON.stringify(args).slice(0, 200);
+  } catch {
+    return '';
   }
 }

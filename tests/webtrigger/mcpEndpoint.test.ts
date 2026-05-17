@@ -239,6 +239,27 @@ describe('mcpEndpoint.handler', () => {
     );
   });
 
+  test('returns 403 when a free user calls a standard-only tool', async () => {
+    const token = signToken({
+      userId: 'u', installationId: 'i', plan: 'free',
+      expiry: Date.now() + 60_000
+    }, SECRET);
+    (kvs.get as jest.Mock).mockReset();
+    (kvs.get as jest.Mock)
+      .mockResolvedValueOnce({ active: true })   // user_token
+      .mockResolvedValueOnce(null)               // plan cache (miss → token plan='free')
+      .mockResolvedValueOnce(0);                 // rate_limit
+
+    const res = await handler(makeEvent(
+      { jsonrpc: '2.0', id: 14, method: 'tools/call',
+        params: { name: 'jira_create_issue', arguments: { projectKey: 'A', issueType: 'Task', summary: 'x' } } },
+      token
+    ));
+    expect(res.statusCode).toBe(403);
+    const body = JSON.parse(res.body);
+    expect(body.error.message).toMatch(/standard plan/);
+  });
+
   test('429 response includes a Retry-After header', async () => {
     const token = signToken({
       userId: 'u', installationId: 'i', plan: 'free',
