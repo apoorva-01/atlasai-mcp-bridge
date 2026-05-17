@@ -1,4 +1,4 @@
-export type CustomFieldMap = Record<string, string>
+export type CustomFieldMap = Record<string, string>;
 
 export function normalizeFieldKey(key: string, map: CustomFieldMap = {}): string {
   if (key.startsWith('customfield_')) return key
@@ -15,9 +15,9 @@ export function buildFieldsPayload(
   input: Record<string, unknown>,
   map: CustomFieldMap = {}
 ): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
+  const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(input)) {
-    out[normalizeFieldKey(k, map)] = v
+    out[normalizeFieldKey(k, map)] = v;
   }
-  return out
+  return out;
 }
