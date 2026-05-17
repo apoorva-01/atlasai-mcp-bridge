@@ -1,23 +1,23 @@
 import React, { useState } from 'react';
+import Tabs, { Tab, TabList, TabPanel } from '@atlaskit/tabs';
 import Dashboard from './pages/Dashboard';
 import ConnectUser from './pages/ConnectUser';
 import Billing from './pages/Billing';
 
-type Tab = 'dashboard' | 'connect' | 'billing';
-
 export default function App() {
-  const [tab, setTab] = useState<Tab>('dashboard');
+  const [index, setIndex] = useState(0);
   return (
-    <div style={{ padding: 24, fontFamily: 'sans-serif' }}>
-      <h1>AtlasAI — MCP Bridge</h1>
-      <nav style={{ marginBottom: 24 }}>
-        <button onClick={() => setTab('dashboard')} disabled={tab === 'dashboard'}>Dashboard</button>{' '}
-        <button onClick={() => setTab('connect')} disabled={tab === 'connect'}>Connect User</button>{' '}
-        <button onClick={() => setTab('billing')} disabled={tab === 'billing'}>Billing</button>
-      </nav>
-      {tab === 'dashboard' && <Dashboard />}
-      {tab === 'connect' && <ConnectUser />}
-      {tab === 'billing' && <Billing />}
+    <div style={{ padding: '24px 32px', maxWidth: 1100, margin: '0 auto' }}>
+      <Tabs id="atlasai-admin" selected={index} onChange={setIndex}>
+        <TabList>
+          <Tab>Dashboard</Tab>
+          <Tab>Connect User</Tab>
+          <Tab>Billing</Tab>
+        </TabList>
+        <TabPanel><div style={{ paddingTop: 16, width: '100%' }}><Dashboard /></div></TabPanel>
+        <TabPanel><div style={{ paddingTop: 16, width: '100%' }}><ConnectUser /></div></TabPanel>
+        <TabPanel><div style={{ paddingTop: 16, width: '100%' }}><Billing /></div></TabPanel>
+      </Tabs>
     </div>
   );
 }

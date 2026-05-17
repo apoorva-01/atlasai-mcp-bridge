@@ -7,6 +7,17 @@
     "dev": "vite"
   },
   "dependencies": {
+    "@atlaskit/button": "^20.0.0",
+    "@atlaskit/code": "^15.0.0",
+    "@atlaskit/css-reset": "^7.0.0",
+    "@atlaskit/dynamic-table": "^15.0.0",
+    "@atlaskit/empty-state": "^9.0.0",
+    "@atlaskit/heading": "^3.0.0",
+    "@atlaskit/lozenge": "^12.0.0",
+    "@atlaskit/section-message": "^7.0.0",
+    "@atlaskit/spinner": "^17.0.0",
+    "@atlaskit/tabs": "^15.0.0",
+    "@atlaskit/textfield": "^7.0.0",
     "@forge/bridge": "^4.0.0",
     "react": "^18.3.0",
     "react-dom": "^18.3.0"
