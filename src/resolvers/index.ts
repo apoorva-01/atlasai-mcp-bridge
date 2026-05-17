@@ -12,39 +12,37 @@ import {
 const resolver = new Resolver();
 const TOKEN_TTL_MS = 30 * 24 * 3_600_000;
 
-async function requireAdmin(accountId: string): Promise<void> {
-  const res = await api.asApp().requestJira(
-    route`/rest/api/3/user/permission/search?accountId=${accountId}&permissions=ADMINISTER` as any
+async function requireAdmin(): Promise<void> {
+  const res = await api.asUser().requestJira(
+    route`/rest/api/3/mypermissions?permissions=ADMINISTER`
   );
+  if (!res.ok) {
+    throw new Error(`Admin permission check failed (HTTP ${res.status})`);
+  }
   const data: any = await res.json();
-  if (!Array.isArray(data) || data.length === 0) {
+  const have = data?.permissions?.ADMINISTER?.havePermission;
+  if (have !== true) {
     throw new Error('Admin permission required');
   }
 }
 
-resolver.define('listConnections', async ({ context }) => {
-  const callerAccountId = (context as any).accountId;
-  if (!callerAccountId) throw new Error('Cannot resolve caller identity');
-  await requireAdmin(callerAccountId);
+resolver.define('listConnections', async () => {
+  await requireAdmin();
   return await listPublicUserConnections();
 });
 
-resolver.define('searchJiraUsers', async ({ payload, context }) => {
-  const callerAccountId = (context as any).accountId;
-  if (!callerAccountId) throw new Error('Cannot resolve caller identity');
-  await requireAdmin(callerAccountId);
+resolver.define('searchJiraUsers', async ({ payload }) => {
+  await requireAdmin();
   const q = String((payload as any)?.query ?? '').trim().slice(0, 100);
   if (q.length === 0) return [];
   const res = await api.asApp().requestJira(
-    route`/rest/api/3/user/search?query=${encodeURIComponent(q)}&maxResults=10` as any
+    route`/rest/api/3/user/search?query=${q}&maxResults=10` as any
   );
   return await res.json();
 });
 
 resolver.define('connectUser', async ({ payload, context }) => {
-  const callerAccountId = (context as any).accountId;
-  if (!callerAccountId) throw new Error('Cannot resolve caller identity');
-  await requireAdmin(callerAccountId);
+  await requireAdmin();
   const { atlassianId, displayName, email } = payload as {
     atlassianId: string;
     displayName: string;
