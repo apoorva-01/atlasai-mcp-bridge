@@ -6,6 +6,10 @@ modules:
       function: oauthDiscovery
     - key: oauth-register
       function: oauthRegister
+    - key: oauth-authorize
+      function: oauthAuthorize
+    - key: oauth-callback
+      function: oauthCallback
   sql:
     - key: default
       engine: mysql
@@ -25,6 +29,10 @@ modules:
       handler: webtrigger/oauth/discovery.handler
     - key: oauthRegister
       handler: webtrigger/oauth/register.handler
+    - key: oauthAuthorize
+      handler: webtrigger/oauth/authorize.handler
+    - key: oauthCallback
+      handler: webtrigger/oauth/callback.handler
 resources:
   - key: admin
     path: src/ui/index.tsx
