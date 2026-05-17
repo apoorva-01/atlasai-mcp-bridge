@@ -59,8 +59,13 @@ export async function handler(event: WebtriggerEvent): Promise<HttpResponse> {
       if (typeof name !== 'string') return mcpError(400, 'tools/call requires params.name', req.id);
       const tool = findTool(name);
       if (!tool) return mcpError(404, `Unknown tool: ${name}`, req.id);
-      const result = await tool.handler(args, user);
-      return mcpResult(req.id, result);
+      try {
+        const result = await tool.handler(args, user);
+        return mcpResult(req.id, result);
+      } catch (err: any) {
+        console.error(`Tool ${name} threw:`, err);
+        return mcpError(500, `Tool execution failed: ${err?.message ?? 'unknown error'}`, req.id);
+      }
     }
 
     default:

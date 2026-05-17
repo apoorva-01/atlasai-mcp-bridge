@@ -134,4 +134,52 @@ describe('mcpEndpoint.handler', () => {
     const body = JSON.parse(res.body);
     expect(body.error.message).toMatch(/unknown tool/i);
   });
+
+  test('tools/call with null params returns missing-name error, does not crash', async () => {
+    const token = signToken({
+      userId: 'u', installationId: 'i', plan: 'free',
+      expiry: Date.now() + 60_000
+    }, SECRET);
+    (kvs.get as jest.Mock)
+      .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(0);
+
+    const res = await handler(makeEvent(
+      { jsonrpc: '2.0', id: 9, method: 'tools/call', params: null },
+      token
+    ));
+    expect(res.statusCode).toBe(400);
+    const body = JSON.parse(res.body);
+    expect(body.error.message).toMatch(/requires params.name/i);
+  });
+
+  test('tools/call returns structured error envelope when tool throws', async () => {
+    const token = signToken({
+      userId: 'u', installationId: 'i', plan: 'free',
+      expiry: Date.now() + 60_000
+    }, SECRET);
+    (kvs.get as jest.Mock)
+      .mockResolvedValueOnce({ active: true })
+      .mockResolvedValueOnce(0);
+
+    // Make the underlying jira API throw
+    const api = require('@forge/api').default;
+    (api.asApp as jest.Mock).mockReturnValue({
+      requestJira: jest.fn().mockRejectedValue(new Error('boom'))
+    });
+
+    // Silence the console.error during this test
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const res = await handler(makeEvent(
+      { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'jira_search', arguments: { query: 'x' } } },
+      token
+    ));
+    expect(res.statusCode).toBe(500);
+    const body = JSON.parse(res.body);
+    expect(body.id).toBe(10);
+    expect(body.error.message).toContain('boom');
+    expect(errSpy).toHaveBeenCalled();
+    errSpy.mockRestore();
+  });
 });
