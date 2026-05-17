@@ -10,6 +10,10 @@ modules:
       function: oauthAuthorize
     - key: oauth-callback
       function: oauthCallback
+    - key: oauth-token
+      function: oauthToken
+    - key: oauth-revoke
+      function: oauthRevoke
   sql:
     - key: default
       engine: mysql
@@ -33,6 +37,10 @@ modules:
       handler: webtrigger/oauth/authorize.handler
     - key: oauthCallback
       handler: webtrigger/oauth/callback.handler
+    - key: oauthToken
+      handler: webtrigger/oauth/token.handler
+    - key: oauthRevoke
+      handler: webtrigger/oauth/revoke.handler
 resources:
   - key: admin
     path: src/ui/index.tsx
