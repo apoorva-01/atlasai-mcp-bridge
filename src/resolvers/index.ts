@@ -169,6 +169,24 @@ resolver.define('getLicenseStatus', async ({ context }) => {
   };
 });
 
+resolver.define('getMcpUrl', async ({ context }) => {
+  await requireAdmin();
+  const installationId = requireInstallationId(context);
+  const v = await kvs.get<{ url: string }>(`mcp_url:${installationId}`);
+  return { url: v?.url ?? null };
+});
+
+resolver.define('setMcpUrl', async ({ payload, context }) => {
+  await requireAdmin();
+  const { url } = payload as { url: string };
+  if (typeof url !== 'string' || !/^https:\/\/[^\s]+$/.test(url)) {
+    throw new Error('URL must start with https://');
+  }
+  const installationId = requireInstallationId(context);
+  await kvs.set(`mcp_url:${installationId}`, { url: url.trim() });
+  return { ok: true };
+});
+
 resolver.define('setPlanOverride', async ({ payload, context }) => {
   await requireAdmin();
   const { plan } = payload as { plan: 'free' | 'standard' | 'pro' | 'enterprise' };

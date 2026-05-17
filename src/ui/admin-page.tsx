@@ -7,6 +7,7 @@ import {
   Heading,
   Text,
   Code,
+  Link,
   Tabs,
   Tab,
   TabList,
@@ -381,6 +382,103 @@ function DashboardTab({ onSwitchToConnect }: { onSwitchToConnect: () => void }) 
 
 // ─── Connect User Tab ──────────────────────────────────────────────────────────
 
+function buildClientConfig(url: string, token: string) {
+  return {
+    mcpServers: {
+      jiralink: {
+        url,
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    },
+  };
+}
+
+function buildInstallLinks(url: string, token: string) {
+  const fullConfig = buildClientConfig(url, token);
+  const serverOnly = fullConfig.mcpServers.jiralink;
+  const fullJson = JSON.stringify(fullConfig, null, 2);
+  const serverJson = JSON.stringify(serverOnly);
+  const b64 = (s: string) => btoa(unescape(encodeURIComponent(s)));
+  return {
+    cursor: `cursor://anysphere.cursor-deeplink/mcp/install?name=jiralink&config=${encodeURIComponent(b64(serverJson))}`,
+    vscode: `vscode:mcp/install?${encodeURIComponent(serverJson)}`,
+    claudeDownload: `data:application/json;charset=utf-8,${encodeURIComponent(fullJson)}`,
+    fullJson,
+  };
+}
+
+function McpUrlSetup({ url, onSaved }: { url: string | null; onSaved: (u: string) => void }) {
+  const [editing, setEditing] = useState(!url);
+  const [draft, setDraft] = useState(url ?? '');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function save() {
+    setSaving(true); setErr(null);
+    try {
+      await invoke('setMcpUrl', { url: draft.trim() });
+      onSaved(draft.trim());
+      setEditing(false);
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!editing && url) {
+    return (
+      <SectionMessage appearance="information" title="MCP endpoint URL">
+        <Stack space="space.100">
+          <Code>{url}</Code>
+          <Inline>
+            <Button appearance="subtle" spacing="compact" onClick={() => { setDraft(url); setEditing(true); }}>
+              Change URL
+            </Button>
+          </Inline>
+        </Stack>
+      </SectionMessage>
+    );
+  }
+
+  return (
+    <SectionMessage appearance="warning" title="One-time setup: MCP endpoint URL">
+      <Stack space="space.200">
+        <Text>
+          Run <Code>forge webtrigger create</Code> in your terminal, pick the
+          <Code>mcp-endpoint</Code> trigger, and paste the URL below. JiraLink AI saves it
+          so future Connect User flows give one-click install links.
+        </Text>
+        <Box xcss={xcss({ width: '520px' })}>
+          <Label labelFor="mcp-url">Web trigger URL</Label>
+          <Textfield
+            id="mcp-url"
+            placeholder="https://....hello.atlassian-dev.net/x1/..."
+            value={draft}
+            onChange={(e: any) => setDraft(e.target.value)}
+          />
+        </Box>
+        <Inline space="space.100">
+          <LoadingButton
+            appearance="primary"
+            isLoading={saving}
+            isDisabled={!/^https:\/\//.test(draft.trim())}
+            onClick={save}
+          >
+            Save URL
+          </LoadingButton>
+          {url && (
+            <Button appearance="subtle" onClick={() => { setDraft(url); setEditing(false); }}>
+              Cancel
+            </Button>
+          )}
+        </Inline>
+        {err && <Text>{err}</Text>}
+      </Stack>
+    </SectionMessage>
+  );
+}
+
 function ConnectUserTab({ connectionsCount }: { connectionsCount: number | null }) {
   const [query, setQuery] = useState('');
   const [users, setUsers] = useState<JiraUser[] | null>(null);
@@ -392,6 +490,13 @@ function ConnectUserTab({ connectionsCount }: { connectionsCount: number | null 
   const [err, setErr] = useState<string | null>(null);
   const [generatingFor, setGeneratingFor] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [mcpUrl, setMcpUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    invoke<{ url: string | null }>('getMcpUrl')
+      .then((r) => setMcpUrl(r.url))
+      .catch(() => setMcpUrl(null));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -464,7 +569,8 @@ function ConnectUserTab({ connectionsCount }: { connectionsCount: number | null 
 
   // Token-generated screen (split into success + warning per spec).
   if (token && tokenFor) {
-    const snippet = `{\n  "mcpServers": {\n    "jiralink": {\n      "url": "<YOUR_WEB_TRIGGER_URL>?token=${token}"\n    }\n  }\n}`;
+    const hasUrl = !!mcpUrl;
+    const links = hasUrl ? buildInstallLinks(mcpUrl!, token) : null;
     return (
       <Stack space="space.400">
         <Heading size="medium">Connect a user</Heading>
@@ -474,13 +580,27 @@ function ConnectUserTab({ connectionsCount }: { connectionsCount: number | null 
           title={`Personal MCP token generated for ${tokenFor}`}
         >
           <Stack space="space.200">
-            <Text>
-              Step 1. In Forge, run <Code>forge webtrigger</Code> and select the <Code>mcp-endpoint</Code> trigger.
-            </Text>
-            <Text>
-              Step 2. Paste the snippet below into the AI client's MCP config, replacing <Code>{'<YOUR_WEB_TRIGGER_URL>'}</Code> with that URL.
-            </Text>
-            <Code>{snippet}</Code>
+            {hasUrl && links ? (
+              <>
+                <Text>One-click install — pick the AI client {tokenFor} uses:</Text>
+                <Inline space="space.200" shouldWrap>
+                  <Link href={links.cursor}>Install in Cursor</Link>
+                  <Link href={links.vscode}>Install in VS Code</Link>
+                  <Link href={links.claudeDownload}>Download Claude Desktop config</Link>
+                </Inline>
+                <Text size="small" color="color.text.subtlest">
+                  Or paste this snippet into the MCP config manually:
+                </Text>
+                <Code>{links.fullJson}</Code>
+              </>
+            ) : (
+              <>
+                <Text>Set the MCP endpoint URL below to enable one-click install links.</Text>
+                <Text size="small" color="color.text.subtlest">
+                  Meanwhile, here's the token to plug into the AI client config manually:
+                </Text>
+              </>
+            )}
             <Inline space="space.100" alignBlock="center">
               <Text size="small" color="color.text.subtlest">Token</Text>
               <Code>{token}</Code>
@@ -491,6 +611,10 @@ function ConnectUserTab({ connectionsCount }: { connectionsCount: number | null 
         <SectionMessage appearance="warning" title="Save this token now">
           <Text>It's shown only once. If it's lost, generate a new one — the old one keeps working until you do.</Text>
         </SectionMessage>
+
+        {!hasUrl && (
+          <McpUrlSetup url={mcpUrl} onSaved={setMcpUrl} />
+        )}
 
         <Inline>
           <Button appearance="subtle" onClick={reset}>Connect another user</Button>
@@ -510,6 +634,8 @@ function ConnectUserTab({ connectionsCount }: { connectionsCount: number | null 
           <Text>Pick a Jira user, generate their personal MCP token, then paste it into their AI client config. They keep their own Atlassian permissions.</Text>
         </SectionMessage>
       )}
+
+      <McpUrlSetup url={mcpUrl} onSaved={setMcpUrl} />
 
       <Form onSubmit={handleSearch}>
         <FormSection>
