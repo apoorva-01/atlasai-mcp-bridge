@@ -65,9 +65,12 @@ export async function ensureTables(): Promise<void> {
         UNIQUE (installation_id, name)
       )
     `)
-    .enqueue('v006_add_team_id_index_to_user_connections', `
+    .enqueue('v007_add_team_id_column', `
       ALTER TABLE user_connections
-        ADD INDEX idx_team (team_id)
+        ADD COLUMN IF NOT EXISTS team_id VARCHAR(36) NULL
+    `)
+    .enqueue('v008_add_team_id_index', `
+      CREATE INDEX IF NOT EXISTS idx_team ON user_connections (team_id)
     `)
     .run();
 }
