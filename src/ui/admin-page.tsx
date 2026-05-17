@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box,
   Checkbox,
@@ -6,7 +6,6 @@ import {
   Stack,
   Heading,
   Text,
-  Link,
   Code,
   Tabs,
   Tab,
@@ -37,6 +36,7 @@ interface PublicConnection {
   display_name: string | null;
   email: string | null;
   plan_tier: PlanTier;
+  team_id: string | null;
   created_at: string;
   last_active: string | null;
 }
@@ -63,37 +63,95 @@ interface DashboardStats {
   errorRateLast24h: number;
 }
 
-// ─── Tier data ────────────────────────────────────────────────────────────────
+interface CustomToolRow {
+  id: string;
+  name: string;
+  description: string | null;
+  handler_type: 'confluence_page' | 'jira_filter';
+  required_plan: PlanTier;
+  enabled: number;
+  created_at: string;
+}
 
-const TIERS = [
-  { id: 'free',       name: 'Free',       price: '$0',              features: ['Read tools only', '100 calls/hour'] },
-  { id: 'standard',  name: 'Standard',   price: '$8 / user / mo',  features: ['+ Write tools', '+ Custom fields', '1000 calls/hour'] },
-  { id: 'pro',       name: 'Pro',        price: '$18 / user / mo', features: ['+ Audit log UI', '+ Team profiles', 'Unlimited calls'] },
-  { id: 'enterprise',name: 'Enterprise', price: 'from $500 / mo',  features: ['+ SLA & support', '+ Data Center (roadmap)', 'Unlimited calls'] },
+interface TeamProfile {
+  id: string;
+  name: string;
+  allowedToolNames: string[];
+  createdAt: number;
+}
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const TOOL_OPTIONS = [
+  'jira_search', 'jira_get_issue', 'jira_create_issue', 'jira_update_issue',
+  'jira_transition_issue', 'jira_add_comment',
+  'confluence_search', 'confluence_get_page', 'confluence_create_page',
+  'jsm_get_requests', 'jsm_get_request_details', 'jsm_create_request', 'jsm_add_comment_to_request',
 ];
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
+const PLAN_LOZENGE: Record<PlanTier, { appearance: 'default' | 'inprogress' | 'success' | 'new'; label: string }> = {
+  free:       { appearance: 'default',    label: 'Free' },
+  standard:   { appearance: 'inprogress', label: 'Standard' },
+  pro:        { appearance: 'success',    label: 'Pro' },
+  enterprise: { appearance: 'new',        label: 'Enterprise' },
+};
 
-const metricCardStyle = xcss({
-  borderRadius: 'radius.medium',
+const PLAN_RANK: Record<PlanTier, number> = { free: 0, standard: 1, pro: 2, enterprise: 3 };
+const isProOrAbove = (p: PlanTier) => PLAN_RANK[p] >= PLAN_RANK.pro;
+
+const TIERS: Array<{
+  id: PlanTier;
+  name: string;
+  price: string;
+  inclusions: string[];
+  cta: 'upgrade' | 'contact' | 'downgrade' | 'none';
+}> = [
+  { id: 'free',       name: 'Free',       price: '$0',
+    inclusions: ['Read tools only', '100 calls per hour'], cta: 'none' },
+  { id: 'standard',   name: 'Standard',   price: '$8 / user / mo',
+    inclusions: ['+ Write tools', '+ Custom fields', '1,000 calls per hour'], cta: 'upgrade' },
+  { id: 'pro',        name: 'Pro',        price: '$18 / user / mo',
+    inclusions: ['+ Custom tools', '+ Team profiles', 'Unlimited calls'], cta: 'upgrade' },
+  { id: 'enterprise', name: 'Enterprise', price: 'from $500 / mo',
+    inclusions: ['+ SLA & support', 'Unlimited calls'], cta: 'contact' },
+];
+
+// ─── xcss styles ──────────────────────────────────────────────────────────────
+
+const tileStyles = xcss({
+  padding: 'space.200',
+  borderRadius: 'radius.100',
+  backgroundColor: 'elevation.surface.sunken',
+  flexGrow: 1,
 });
 
-const tierCardStyle = xcss({
-  borderRadius: 'radius.medium',
+const tierGridStyles = xcss({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(4, 1fr)',
+  gap: 'space.200',
 });
 
-const tierCardHighlightStyle = xcss({
-  borderRadius: 'radius.medium',
+const tierCardStyles = xcss({
+  padding: 'space.300',
+  borderRadius: 'radius.200',
+  backgroundColor: 'elevation.surface.raised',
+  borderWidth: 'border.width',
+  borderStyle: 'solid',
+  borderColor: 'color.border',
+});
+
+const tierCardCurrentStyles = xcss({
+  borderWidth: 'border.width.outline',
+  borderColor: 'color.border.selected',
+});
+
+const toolGridStyles = xcss({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(3, 1fr)',
+  gap: 'space.100',
 });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function planAppearance(p: PlanTier): 'default' | 'inprogress' | 'success' | 'new' {
-  if (p === 'standard') return 'inprogress';
-  if (p === 'pro') return 'success';
-  if (p === 'enterprise') return 'new';
-  return 'default';
-}
 
 function formatRelative(ts: string | null): string {
   if (!ts) return '—';
@@ -107,20 +165,73 @@ function formatRelative(ts: string | null): string {
   return `${days}d ago`;
 }
 
-// ─── Metric Card ──────────────────────────────────────────────────────────────
+function formatDate(ts: string | number): string {
+  const d = typeof ts === 'string' ? new Date(ts) : new Date(ts);
+  return d.toLocaleString();
+}
 
-function MetricCard({ label, value }: { label: string; value: string }) {
+function formatTrialDate(iso: string): string {
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+// ─── MetricTile ───────────────────────────────────────────────────────────────
+
+function MetricTile({ label, value }: { label: string; value: string | number }) {
   return (
-    <Box
-      backgroundColor="elevation.surface.sunken"
-      padding="space.200"
-      xcss={metricCardStyle}
-    >
+    <Box xcss={tileStyles}>
       <Stack space="space.050">
-        <Text>{label.toUpperCase()}</Text>
-        <Heading as="h3">{value}</Heading>
+        <Text size="small" color="color.text.subtlest">{label}</Text>
+        <Heading size="medium">{String(value)}</Heading>
       </Stack>
     </Box>
+  );
+}
+
+// ─── ErrorBlock ───────────────────────────────────────────────────────────────
+
+function ErrorBlock({ title, message, onRetry }: { title: string; message: string; onRetry?: () => void }) {
+  return (
+    <SectionMessage appearance="error" title={title}>
+      <Stack space="space.100">
+        <Text>JiraLink AI hit an error. This is usually transient — try again, or contact support if it persists.</Text>
+        <Code>{message}</Code>
+        {onRetry && (
+          <Inline>
+            <Button appearance="primary" onClick={onRetry}>Retry</Button>
+          </Inline>
+        )}
+      </Stack>
+    </SectionMessage>
+  );
+}
+
+// ─── ProGate ──────────────────────────────────────────────────────────────────
+
+function ProGate({
+  title,
+  feature,
+  onUpgrade,
+  onCompare,
+}: {
+  title: string;
+  feature: string;
+  onUpgrade: () => void;
+  onCompare: () => void;
+}) {
+  return (
+    <Stack space="space.400">
+      <Heading size="medium">{title}</Heading>
+      <SectionMessage appearance="warning" title={`${title} are a Pro feature`}>
+        <Stack space="space.200">
+          <Text>{feature}</Text>
+          <Inline space="space.100">
+            <Button appearance="primary" onClick={onUpgrade}>Upgrade to Pro</Button>
+            <Button appearance="subtle" onClick={onCompare}>Compare plans</Button>
+          </Inline>
+        </Stack>
+      </SectionMessage>
+    </Stack>
   );
 }
 
@@ -134,18 +245,22 @@ function DashboardTab({ onSwitchToConnect }: { onSwitchToConnect: () => void }) 
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
       try {
         const [s, c] = await Promise.all([
           invoke<DashboardStats>('getDashboardStats'),
           invoke<PublicConnection[]>('listConnections'),
         ]);
+        if (cancelled) return;
         setStats(s);
         setConns(c);
       } catch (e: any) {
+        if (cancelled) return;
         setErr(String(e?.message ?? e));
       }
     })();
+    return () => { cancelled = true; };
   }, [refreshKey]);
 
   const handleDisconnect = useCallback(async (atlassianId: string) => {
@@ -162,86 +277,100 @@ function DashboardTab({ onSwitchToConnect }: { onSwitchToConnect: () => void }) 
 
   if (err) {
     return (
-      <SectionMessage appearance="error" title="Failed to load">
-        <Text>{err}</Text>
-      </SectionMessage>
+      <Stack space="space.400">
+        <Heading size="medium">Dashboard</Heading>
+        <ErrorBlock
+          title="Couldn't load the dashboard"
+          message={err}
+          onRetry={() => { setErr(null); setRefreshKey(k => k + 1); }}
+        />
+      </Stack>
     );
   }
 
   if (!conns || !stats) {
     return (
-      <Inline space="space.100" alignBlock="center">
-        <Spinner size="small" />
-        <Text>Loading…</Text>
-      </Inline>
+      <Stack space="space.400">
+        <Heading size="medium">Dashboard</Heading>
+        <Inline space="space.100" alignBlock="center">
+          <Spinner size="medium" />
+          <Text color="color.text.subtlest">Loading…</Text>
+        </Inline>
+      </Stack>
     );
   }
 
-  const head = {
-    cells: [
-      { key: 'user', content: 'User', isSortable: true },
-      { key: 'email', content: 'Email' },
-      { key: 'plan', content: 'Plan' },
-      { key: 'connected', content: 'Connected', isSortable: true },
-      { key: 'last_active', content: 'Last active' },
-      { key: 'actions', content: '' },
-    ],
-  };
-
-  const rows = conns.map((c) => ({
-    key: c.id,
-    cells: [
-      { key: 'user', content: c.display_name ?? c.atlassian_id },
-      { key: 'email', content: c.email ?? '—' },
-      {
-        key: 'plan',
-        content: (
-          <Lozenge appearance={planAppearance(c.plan_tier)}>
-            {c.plan_tier.toUpperCase()}
-          </Lozenge>
-        ),
-      },
-      { key: 'connected', content: new Date(c.created_at).toLocaleString() },
-      { key: 'last_active', content: formatRelative(c.last_active) },
-      {
-        key: 'actions',
-        content: (
-          <LoadingButton
-            appearance="subtle"
-            isLoading={disconnecting === c.atlassian_id}
-            onClick={() => handleDisconnect(c.atlassian_id)}
-          >
-            Disconnect
-          </LoadingButton>
-        ),
-      },
-    ],
-  }));
+  const isEmpty = conns.length === 0;
 
   return (
-    <Stack space="space.300">
-      <Inline space="space.200" shouldWrap>
-        <MetricCard label="Connected users" value={String(stats.totalUsers)} />
-        <MetricCard label="Calls (24h)" value={String(stats.callsLast24h)} />
-        <MetricCard label="Top tool" value={stats.topToolLast24h ?? '—'} />
-        <MetricCard label="Error rate" value={`${stats.errorRateLast24h.toFixed(1)}%`} />
+    <Stack space="space.400">
+      <Heading size="medium">Dashboard</Heading>
+
+      <Inline space="space.200" grow="fill" shouldWrap>
+        <MetricTile label="Connected users" value={isEmpty ? 0 : stats.totalUsers} />
+        <MetricTile label="Calls (24h)"    value={stats.callsLast24h} />
+        <MetricTile label="Top tool"       value={stats.topToolLast24h ?? '—'} />
+        <MetricTile label="Error rate"     value={`${stats.errorRateLast24h.toFixed(1)}%`} />
       </Inline>
 
-      <Heading as="h3">Connected users ({conns.length})</Heading>
-
-      {conns.length === 0 ? (
+      {isEmpty ? (
         <SectionMessage appearance="discovery" title="No users connected yet">
-          <Button onClick={onSwitchToConnect}>Connect a user</Button>
+          <Stack space="space.200">
+            <Text>Connect your first user to expose Jira, Confluence, and JSM to their AI client over MCP.</Text>
+            <Inline>
+              <Button appearance="primary" onClick={onSwitchToConnect}>Connect a user</Button>
+            </Inline>
+          </Stack>
         </SectionMessage>
       ) : (
-        <DynamicTable
-          head={head}
-          rows={rows}
-          defaultSortKey="connected"
-          defaultSortOrder="DESC"
-          rowsPerPage={10}
-          defaultPage={1}
-        />
+        <>
+          <Heading size="small">Connected users ({conns.length})</Heading>
+          <DynamicTable
+            caption="Connected users"
+            isFixedSize
+            rowsPerPage={20}
+            defaultPage={1}
+            defaultSortKey="last"
+            defaultSortOrder="DESC"
+            head={{
+              cells: [
+                { key: 'user',  content: 'User',         isSortable: true },
+                { key: 'email', content: 'Email' },
+                { key: 'plan',  content: 'Plan' },
+                { key: 'connected', content: 'Connected' },
+                { key: 'last',  content: 'Last active',  isSortable: true },
+                { key: 'action', content: '' },
+              ],
+            }}
+            rows={conns.map((c) => {
+              const tier = PLAN_LOZENGE[c.plan_tier];
+              return {
+                key: c.id,
+                cells: [
+                  { key: 'user',  content: c.display_name ?? c.atlassian_id },
+                  { key: 'email', content: c.email ?? '—' },
+                  { key: 'plan',  content: <Lozenge appearance={tier.appearance}>{tier.label}</Lozenge> },
+                  { key: 'connected', content: formatDate(c.created_at) },
+                  { key: 'last',  content: formatRelative(c.last_active) },
+                  {
+                    key: 'action',
+                    content: (
+                      <LoadingButton
+                        appearance="subtle"
+                        spacing="compact"
+                        isLoading={disconnecting === c.atlassian_id}
+                        onClick={() => handleDisconnect(c.atlassian_id)}
+                        aria-label={`Disconnect ${c.display_name ?? c.atlassian_id}`}
+                      >
+                        Disconnect
+                      </LoadingButton>
+                    ),
+                  },
+                ],
+              };
+            })}
+          />
+        </>
       )}
     </Stack>
   );
@@ -249,7 +378,7 @@ function DashboardTab({ onSwitchToConnect }: { onSwitchToConnect: () => void }) 
 
 // ─── Connect User Tab ──────────────────────────────────────────────────────────
 
-function ConnectUserTab() {
+function ConnectUserTab({ connectionsCount }: { connectionsCount: number | null }) {
   const [query, setQuery] = useState('');
   const [users, setUsers] = useState<JiraUser[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -294,47 +423,79 @@ function ConnectUserTab() {
     }
   }, []);
 
-  const userHead = {
-    cells: [
-      { key: 'name', content: 'Name' },
-      { key: 'email', content: 'Email' },
-      { key: 'action', content: '' },
-    ],
-  };
+  const reset = useCallback(() => {
+    setToken(null);
+    setTokenFor(null);
+    setUsers(null);
+    setQuery('');
+  }, []);
 
-  const userRows = (users ?? []).map((u) => ({
-    key: u.accountId,
-    cells: [
-      { key: 'name', content: u.displayName },
-      { key: 'email', content: u.emailAddress ?? '—' },
-      {
-        key: 'action',
-        content: (
-          <LoadingButton
-            appearance="primary"
-            isLoading={generatingFor === u.accountId}
-            onClick={() => handleConnect(u)}
-          >
-            Generate token
-          </LoadingButton>
-        ),
-      },
-    ],
-  }));
+  // Token-generated screen (split into success + warning per spec).
+  if (token && tokenFor) {
+    const snippet = `{\n  "mcpServers": {\n    "jiralink": {\n      "url": "<YOUR_WEB_TRIGGER_URL>?token=${token}"\n    }\n  }\n}`;
+    return (
+      <Stack space="space.400">
+        <Heading size="medium">Connect a user</Heading>
+
+        <SectionMessage
+          appearance="success"
+          title={`Personal MCP token generated for ${tokenFor}`}
+        >
+          <Stack space="space.200">
+            <Text>
+              <strong>Step 1.</strong> In Forge, run <Code>forge webtrigger</Code> and select the <Code>mcp-endpoint</Code> trigger.
+            </Text>
+            <Text>
+              <strong>Step 2.</strong> Paste the snippet below into the AI client's MCP config, replacing <Code>{'<YOUR_WEB_TRIGGER_URL>'}</Code> with that URL.
+            </Text>
+            <Code>{snippet}</Code>
+            <Inline space="space.100" alignBlock="center">
+              <Text size="small" color="color.text.subtlest">Token</Text>
+              <Code>{token}</Code>
+            </Inline>
+          </Stack>
+        </SectionMessage>
+
+        <SectionMessage appearance="warning" title="Save this token now">
+          <Text>It's shown only once. If it's lost, generate a new one — the old one keeps working until you do.</Text>
+        </SectionMessage>
+
+        <Inline>
+          <Button appearance="subtle" onClick={reset}>Connect another user</Button>
+        </Inline>
+      </Stack>
+    );
+  }
+
+  const showInfoBanner = connectionsCount === 0;
 
   return (
-    <Stack space="space.300">
+    <Stack space="space.400">
+      <Heading size="medium">Connect a user</Heading>
+
+      {showInfoBanner && (
+        <SectionMessage appearance="information" title="Connecting users">
+          <Text>Pick a Jira user, generate their personal MCP token, then paste it into their AI client config. They keep their own Atlassian permissions.</Text>
+        </SectionMessage>
+      )}
+
       <Form onSubmit={handleSearch}>
         <FormSection>
           <Label labelFor="user-search">Search by name or email</Label>
-          <Inline space="space.100" alignBlock="center">
+          <Inline space="space.100" alignBlock="end">
             <Textfield
               id="user-search"
               value={query}
               onChange={(e: any) => setQuery(e.target.value)}
               placeholder="e.g. Jane Smith"
             />
-            <LoadingButton appearance="primary" isLoading={searching} isDisabled={!query} onClick={handleSearch}>
+            <LoadingButton
+              appearance="primary"
+              type="submit"
+              isLoading={searching}
+              isDisabled={!query.trim()}
+              onClick={handleSearch}
+            >
               Search
             </LoadingButton>
           </Inline>
@@ -342,131 +503,82 @@ function ConnectUserTab() {
       </Form>
 
       {err && (
-        <SectionMessage appearance="error" title="Something went wrong">
-          <Text>{err}</Text>
-        </SectionMessage>
+        <ErrorBlock title="Search failed" message={err} onRetry={handleSearch} />
       )}
 
       {users !== null && users.length === 0 && (
-        <Text>No users matched. Try a different name.</Text>
+        <SectionMessage appearance="information" title="No matching users">
+          <Text>Try a different name or email. Only Atlassian users in this site are searchable.</Text>
+        </SectionMessage>
       )}
 
       {users !== null && users.length > 0 && (
-        <DynamicTable head={userHead} rows={userRows} />
+        <>
+          <Heading size="small">Results ({users.length})</Heading>
+          <DynamicTable
+            rowsPerPage={5}
+            head={{
+              cells: [
+                { key: 'name',  content: 'Name' },
+                { key: 'email', content: 'Email' },
+                { key: 'act',   content: '' },
+              ],
+            }}
+            rows={users.map((u) => ({
+              key: u.accountId,
+              cells: [
+                { key: 'name',  content: u.displayName },
+                { key: 'email', content: u.emailAddress ?? '—' },
+                {
+                  key: 'act',
+                  content: (
+                    <LoadingButton
+                      appearance="primary"
+                      spacing="compact"
+                      isLoading={generatingFor === u.accountId}
+                      onClick={() => handleConnect(u)}
+                      aria-label={`Generate MCP token for ${u.displayName}`}
+                    >
+                      Generate token
+                    </LoadingButton>
+                  ),
+                },
+              ],
+            }))}
+          />
+        </>
       )}
-
-      {token && (
-        <SectionMessage appearance="success" title={`Token generated${tokenFor ? ` for ${tokenFor}` : ''}`}>
-          <Stack space="space.100">
-            <Text>Step 1: run <Code>forge webtrigger</Code> and pick <Code>mcp-endpoint</Code>.</Text>
-            <Text>Step 2: paste this snippet into your Claude Desktop MCP config and replace the URL placeholder:</Text>
-            <Code>{`{\n  "mcpServers": {\n    "atlasai": {\n      "url": "<YOUR_WEB_TRIGGER_URL>?token=${token}"\n    }\n  }\n}`}</Code>
-            <Text>Token value:</Text>
-            <Code>{token}</Code>
-          </Stack>
-        </SectionMessage>
-      )}
-    </Stack>
-  );
-}
-
-// ─── Billing Tab ───────────────────────────────────────────────────────────────
-
-function BillingTab() {
-  const [status, setStatus] = useState<LicenseStatus | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    invoke<LicenseStatus>('getLicenseStatus')
-      .then(setStatus)
-      .catch((e: any) => setErr(String(e?.message ?? e)));
-  }, []);
-
-  if (err) {
-    return (
-      <SectionMessage appearance="error" title="Failed to load billing status">
-        <Text>{err}</Text>
-      </SectionMessage>
-    );
-  }
-
-  if (!status) {
-    return (
-      <Inline space="space.100" alignBlock="center">
-        <Spinner size="small" />
-        <Text>Loading license info…</Text>
-      </Inline>
-    );
-  }
-
-  return (
-    <Stack space="space.400">
-      <Inline space="space.100" alignBlock="center">
-        <Text>Current plan:</Text>
-        <Lozenge appearance={planAppearance(status.plan)}>{status.plan.toUpperCase()}</Lozenge>
-        <Lozenge appearance={status.active ? 'success' : 'removed'}>
-          {status.active ? 'Active' : 'Inactive'}
-        </Lozenge>
-        {status.trialEndDate && (
-          <Text>Trial ends {new Date(status.trialEndDate).toLocaleDateString()}</Text>
-        )}
-      </Inline>
-
-      <Inline space="space.200" shouldWrap>
-        {TIERS.map((tier) => {
-          const isCurrent = tier.id === status.plan;
-          return (
-            <Box
-              key={tier.id}
-              backgroundColor={isCurrent ? 'elevation.surface.raised' : 'elevation.surface.sunken'}
-              padding="space.300"
-              xcss={isCurrent ? tierCardHighlightStyle : tierCardStyle}
-            >
-              <Stack space="space.150">
-                <Inline space="space.100" alignBlock="center">
-                  <Heading as="h4">{tier.name}</Heading>
-                  {isCurrent && <Lozenge appearance="success">Current</Lozenge>}
-                </Inline>
-                <Text>{tier.price}</Text>
-                <Stack space="space.050">
-                  {tier.features.map((f) => (
-                    <Text key={f}>• {f}</Text>
-                  ))}
-                </Stack>
-                {!isCurrent && (
-                  <Link href="https://marketplace.atlassian.com" openNewTab>
-                    {TIERS.indexOf(tier) > TIERS.findIndex((t) => t.id === status.plan)
-                      ? 'Upgrade'
-                      : 'Downgrade'}
-                  </Link>
-                )}
-              </Stack>
-            </Box>
-          );
-        })}
-      </Inline>
-
-      <SectionMessage appearance="information" title="Manage subscription">
-        <Text>
-          To upgrade or manage your AtlasAI MCP Bridge plan, visit the{' '}
-          <Link href="https://marketplace.atlassian.com" openNewTab>
-            Atlassian Marketplace
-          </Link>
-          . Plan changes propagate automatically within ~6 hours.
-        </Text>
-      </SectionMessage>
     </Stack>
   );
 }
 
 // ─── Custom Tools Tab ──────────────────────────────────────────────────────────
 
-function CustomToolsTab() {
-  const [tools, setTools] = useState<any[] | null>(null);
+function CustomToolsTab({
+  plan,
+  onUpgrade,
+  onCompare,
+}: {
+  plan: PlanTier;
+  onUpgrade: () => void;
+  onCompare: () => void;
+}) {
+  if (!isProOrAbove(plan)) {
+    return (
+      <ProGate
+        title="Custom tools"
+        feature="Pro plan lets you expose Confluence pages and Jira filters as named MCP tools, plus scope them per team."
+        onUpgrade={onUpgrade}
+        onCompare={onCompare}
+      />
+    );
+  }
+
+  const [tools, setTools] = useState<CustomToolRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [showForm, setShowForm] = useState(true);
 
-  // Create form state
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [handlerType, setHandlerType] = useState<'confluence_page' | 'jira_filter'>('confluence_page');
@@ -475,7 +587,9 @@ function CustomToolsTab() {
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
-    invoke<any[]>('listCustomTools').then(setTools).catch((e: any) => setErr(String(e?.message ?? e)));
+    invoke<CustomToolRow[]>('listCustomTools')
+      .then((r) => { setTools(r); setShowForm(r.length === 0); })
+      .catch((e: any) => setErr(String(e?.message ?? e)));
   }, [refreshKey]);
 
   async function create() {
@@ -485,123 +599,217 @@ function CustomToolsTab() {
       await invoke('createCustomTool', { name, description, handlerType, config });
       setName(''); setDescription(''); setPageId(''); setFilterId('');
       setRefreshKey(k => k + 1);
-    } catch (e: any) { setErr(String(e?.message ?? e)); }
-    finally { setCreating(false); }
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    } finally {
+      setCreating(false);
+    }
   }
 
   async function remove(id: string) {
-    try { await invoke('deleteCustomTool', { id }); setRefreshKey(k => k + 1); }
-    catch (e: any) { setErr(String(e?.message ?? e)); }
+    try {
+      await invoke('deleteCustomTool', { id });
+      setRefreshKey(k => k + 1);
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    }
   }
 
+  const hasTools = (tools?.length ?? 0) > 0;
+  const submitDisabled = !name || (handlerType === 'confluence_page' ? !pageId : !filterId);
+
   return (
-    <Stack space="space.300">
+    <Stack space="space.400">
       <Heading size="medium">Custom tools</Heading>
-      <SectionMessage appearance="discovery" title="Define your own MCP tools">
-        <Text>Custom tools let admins expose specific Confluence pages or saved Jira filters as named MCP tools. Available on Pro plan.</Text>
-      </SectionMessage>
 
-      {err && <SectionMessage appearance="error" title="Failed"><Text>{err}</Text></SectionMessage>}
+      {!hasTools && (
+        <SectionMessage appearance="discovery" title="Define your own MCP tools">
+          <Text>Expose a specific Confluence page or a saved Jira filter as a named tool. Your team's AI client sees it alongside the built-in tools.</Text>
+        </SectionMessage>
+      )}
 
-      <Heading size="small">Create a tool</Heading>
-      <Stack space="space.100">
-        <Inline space="space.100">
-          <Box xcss={{ width: '240px' }}>
-            <Label labelFor="ct-name">Tool name</Label>
-            <Textfield id="ct-name" placeholder="my_runbook" value={name} onChange={(e: any) => setName(e.target.value)} />
-          </Box>
-          <Box xcss={{ width: '320px' }}>
-            <Label labelFor="ct-desc">Description</Label>
-            <Textfield id="ct-desc" placeholder="What does this tool return?" value={description} onChange={(e: any) => setDescription(e.target.value)} />
-          </Box>
-        </Inline>
-        <Inline space="space.100">
-          <Box>
-            <Label labelFor="ct-type">Handler type</Label>
-            <Select
-              inputId="ct-type"
-              options={[
-                { label: 'Confluence page', value: 'confluence_page' },
-                { label: 'Jira filter',     value: 'jira_filter' },
-              ]}
-              value={{ label: handlerType === 'confluence_page' ? 'Confluence page' : 'Jira filter', value: handlerType }}
-              onChange={(opt: any) => setHandlerType(opt.value)}
-            />
-          </Box>
-          {handlerType === 'confluence_page' ? (
-            <Box xcss={{ width: '240px' }}>
-              <Label labelFor="ct-page">Page id</Label>
-              <Textfield id="ct-page" placeholder="123456" value={pageId} onChange={(e: any) => setPageId(e.target.value)} />
-            </Box>
-          ) : (
-            <Box xcss={{ width: '240px' }}>
-              <Label labelFor="ct-filter">Filter id</Label>
-              <Textfield id="ct-filter" placeholder="10101" value={filterId} onChange={(e: any) => setFilterId(e.target.value)} />
-            </Box>
-          )}
-        </Inline>
+      {err && <ErrorBlock title="Custom tools failed" message={err} />}
+
+      {hasTools && (
         <Inline>
-          <LoadingButton
-            appearance="primary"
-            isLoading={creating}
-            isDisabled={!name || (handlerType === 'confluence_page' ? !pageId : !filterId)}
-            onClick={create}
+          <Button
+            appearance="subtle"
+            onClick={() => setShowForm(s => !s)}
+            aria-expanded={showForm}
           >
-            Create tool
-          </LoadingButton>
+            {showForm ? 'Hide create form' : 'Create another tool'}
+          </Button>
         </Inline>
-      </Stack>
+      )}
 
-      <Heading size="small">Existing tools</Heading>
-      {tools === null
-        ? <Spinner />
-        : tools.length === 0
-          ? <Text>No custom tools yet.</Text>
-          : <DynamicTable
-              head={{ cells: [
-                { key: 'name', content: 'Name', isSortable: true },
-                { key: 'type', content: 'Type' },
-                { key: 'desc', content: 'Description' },
-                { key: 'action', content: '' },
-              ]}}
-              rows={tools.map((t: any) => ({
-                key: t.id,
-                cells: [
-                  { key: 'name', content: <Code>{t.name}</Code> },
-                  { key: 'type', content: t.handler_type },
-                  { key: 'desc', content: t.description ?? '—' },
-                  { key: 'action', content: <Button onClick={() => remove(t.id)}>Delete</Button> },
-                ],
-              }))}
-            />
-      }
+      {showForm && (
+        <Stack space="space.300">
+          <Heading size="small">Create a tool</Heading>
+          <Stack space="space.200">
+            <Inline space="space.200" shouldWrap alignBlock="start">
+              <Box xcss={xcss({ width: '240px' })}>
+                <Stack space="space.100">
+                  <Label labelFor="ct-name">Tool name</Label>
+                  <Textfield
+                    id="ct-name"
+                    placeholder="my_runbook"
+                    value={name}
+                    onChange={(e: any) => setName(e.target.value)}
+                  />
+                  <Text size="small" color="color.text.subtlest">Lowercase letters, numbers, and underscores.</Text>
+                </Stack>
+              </Box>
+              <Box xcss={xcss({ width: '320px' })}>
+                <Stack space="space.100">
+                  <Label labelFor="ct-desc">Description</Label>
+                  <Textfield
+                    id="ct-desc"
+                    placeholder="What this tool returns"
+                    value={description}
+                    onChange={(e: any) => setDescription(e.target.value)}
+                  />
+                  <Text size="small" color="color.text.subtlest">Shown to the AI client.</Text>
+                </Stack>
+              </Box>
+            </Inline>
+            <Inline space="space.200" shouldWrap alignBlock="start">
+              <Box xcss={xcss({ width: '240px' })}>
+                <Stack space="space.100">
+                  <Label labelFor="ct-type">Handler type</Label>
+                  <Select
+                    inputId="ct-type"
+                    options={[
+                      { label: 'Confluence page', value: 'confluence_page' },
+                      { label: 'Jira filter',     value: 'jira_filter' },
+                    ]}
+                    value={{
+                      label: handlerType === 'confluence_page' ? 'Confluence page' : 'Jira filter',
+                      value: handlerType,
+                    }}
+                    onChange={(opt: any) => setHandlerType(opt.value)}
+                  />
+                </Stack>
+              </Box>
+              {handlerType === 'confluence_page' ? (
+                <Box xcss={xcss({ width: '240px' })}>
+                  <Stack space="space.100">
+                    <Label labelFor="ct-page">Page id</Label>
+                    <Textfield id="ct-page" placeholder="123456" value={pageId} onChange={(e: any) => setPageId(e.target.value)} />
+                  </Stack>
+                </Box>
+              ) : (
+                <Box xcss={xcss({ width: '240px' })}>
+                  <Stack space="space.100">
+                    <Label labelFor="ct-filter">Filter id</Label>
+                    <Textfield id="ct-filter" placeholder="10101" value={filterId} onChange={(e: any) => setFilterId(e.target.value)} />
+                  </Stack>
+                </Box>
+              )}
+            </Inline>
+            <Inline>
+              <LoadingButton
+                appearance="primary"
+                isLoading={creating}
+                isDisabled={submitDisabled}
+                onClick={create}
+              >
+                Create tool
+              </LoadingButton>
+            </Inline>
+          </Stack>
+        </Stack>
+      )}
+
+      <Heading size="small">{hasTools ? `Existing tools (${tools!.length})` : 'Existing tools'}</Heading>
+      {tools === null ? (
+        <Spinner />
+      ) : tools.length === 0 ? (
+        <SectionMessage appearance="information" title="No custom tools yet">
+          <Text>Create one above. It'll show up in your team's AI client on their next session.</Text>
+        </SectionMessage>
+      ) : (
+        <DynamicTable
+          head={{
+            cells: [
+              { key: 'name', content: 'Name', isSortable: true },
+              { key: 'type', content: 'Type' },
+              { key: 'desc', content: 'Description' },
+              { key: 'act',  content: '' },
+            ],
+          }}
+          rows={tools.map((t) => ({
+            key: t.id,
+            cells: [
+              { key: 'name', content: <Code>{t.name}</Code> },
+              {
+                key: 'type',
+                content: (
+                  <Lozenge appearance="default">
+                    {t.handler_type === 'confluence_page' ? 'Confluence page' : 'Jira filter'}
+                  </Lozenge>
+                ),
+              },
+              { key: 'desc', content: t.description ?? '—' },
+              {
+                key: 'act',
+                content: (
+                  <Button
+                    appearance="subtle"
+                    spacing="compact"
+                    onClick={() => remove(t.id)}
+                    aria-label={`Delete custom tool ${t.name}`}
+                  >
+                    Delete
+                  </Button>
+                ),
+              },
+            ],
+          }))}
+        />
+      )}
     </Stack>
   );
 }
 
 // ─── Team Profiles Tab ─────────────────────────────────────────────────────────
 
-const TOOL_OPTIONS = [
-  'jira_search', 'jira_get_issue', 'jira_create_issue', 'jira_update_issue',
-  'jira_transition_issue', 'jira_add_comment',
-  'confluence_search', 'confluence_get_page', 'confluence_create_page',
-  'jsm_get_requests', 'jsm_get_request_details', 'jsm_create_request', 'jsm_add_comment_to_request',
-];
+const TOOLS_VISIBLE = 6;
 
-function TeamProfilesTab() {
-  const [teams, setTeams] = useState<any[] | null>(null);
-  const [users, setUsers] = useState<any[] | null>(null);
+function TeamProfilesTab({
+  plan,
+  onUpgrade,
+  onCompare,
+}: {
+  plan: PlanTier;
+  onUpgrade: () => void;
+  onCompare: () => void;
+}) {
+  if (!isProOrAbove(plan)) {
+    return (
+      <ProGate
+        title="Team profiles"
+        feature="Pro plan lets you scope which tools each team's AI client can call."
+        onUpgrade={onUpgrade}
+        onCompare={onCompare}
+      />
+    );
+  }
+
+  const [teams, setTeams] = useState<TeamProfile[] | null>(null);
+  const [users, setUsers] = useState<PublicConnection[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [newName, setNewName] = useState('');
   const [allowed, setAllowed] = useState<Record<string, boolean>>({});
   const [creating, setCreating] = useState(false);
+  const [pendingAssignId, setPendingAssignId] = useState<string | null>(null);
+  const [savedId, setSavedId] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([
-      invoke<any[]>('listTeamProfiles'),
-      invoke<any[]>('listConnections'),
+      invoke<TeamProfile[]>('listTeamProfiles'),
+      invoke<PublicConnection[]>('listConnections'),
     ]).then(([t, u]) => { setTeams(t); setUsers(u); })
       .catch((e: any) => setErr(String(e?.message ?? e)));
   }, [refreshKey]);
@@ -613,112 +821,305 @@ function TeamProfilesTab() {
       await invoke('createTeamProfile', { name: newName, allowedToolNames });
       setNewName(''); setAllowed({});
       setRefreshKey(k => k + 1);
-    } catch (e: any) { setErr(String(e?.message ?? e)); }
-    finally { setCreating(false); }
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    } finally {
+      setCreating(false);
+    }
   }
 
   async function remove(id: string) {
-    try { await invoke('deleteTeamProfile', { id }); setRefreshKey(k => k + 1); }
-    catch (e: any) { setErr(String(e?.message ?? e)); }
+    try {
+      await invoke('deleteTeamProfile', { id });
+      setRefreshKey(k => k + 1);
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    }
   }
 
   async function assignUser(atlassianId: string, teamId: string | null) {
-    try { await invoke('assignUserToTeam', { atlassianId, teamId }); setRefreshKey(k => k + 1); }
-    catch (e: any) { setErr(String(e?.message ?? e)); }
+    setPendingAssignId(atlassianId);
+    try {
+      await invoke('assignUserToTeam', { atlassianId, teamId });
+      setSavedId(atlassianId);
+      setTimeout(() => setSavedId((cur) => (cur === atlassianId ? null : cur)), 2000);
+      setRefreshKey(k => k + 1);
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    } finally {
+      setPendingAssignId(null);
+    }
   }
 
-  return (
-    <Stack space="space.300">
-      <Heading size="medium">Team profiles</Heading>
-      <SectionMessage appearance="discovery" title="Scope what each team can see">
-        <Text>A team profile picks which tools its members can see in their MCP client. Members with no team see everything their plan allows.</Text>
-      </SectionMessage>
+  const selectAll = () => setAllowed(Object.fromEntries(TOOL_OPTIONS.map(n => [n, true])));
+  const clearAll = () => setAllowed({});
 
-      {err && <SectionMessage appearance="error" title="Failed"><Text>{err}</Text></SectionMessage>}
+  const hasTeams = (teams?.length ?? 0) > 0;
+  const teamOptions = useMemo(
+    () => [
+      { label: '— none —', value: '' },
+      ...(teams ?? []).map((t) => ({ label: t.name, value: t.id })),
+    ],
+    [teams],
+  );
+
+  return (
+    <Stack space="space.400">
+      <Heading size="medium">Team profiles</Heading>
+
+      {!hasTeams && (
+        <SectionMessage appearance="discovery" title="Scope what each team can see">
+          <Text>A team profile picks which tools its members can call from their AI client. Members with no team see everything their plan allows.</Text>
+        </SectionMessage>
+      )}
+
+      {err && <ErrorBlock title="Team profiles failed" message={err} />}
 
       <Heading size="small">Create a team</Heading>
-      <Stack space="space.100">
-        <Box xcss={{ width: '320px' }}>
-          <Label labelFor="tp-name">Team name</Label>
-          <Textfield id="tp-name" placeholder="Support engineers" value={newName} onChange={(e: any) => setNewName(e.target.value)} />
-        </Box>
-        <Text>Allowed tools:</Text>
-        <Inline shouldWrap space="space.100">
-          {TOOL_OPTIONS.map(n => (
-            <Checkbox
-              key={n}
-              label={n}
-              isChecked={!!allowed[n]}
-              onChange={(e: any) => {
-                const checked = e.target.checked;
-                setAllowed(prev => ({ ...prev, [n]: checked }));
-              }}
+      <Stack space="space.200">
+        <Box xcss={xcss({ width: '320px' })}>
+          <Stack space="space.100">
+            <Label labelFor="tp-name">Team name</Label>
+            <Textfield
+              id="tp-name"
+              placeholder="Support engineers"
+              value={newName}
+              onChange={(e: any) => setNewName(e.target.value)}
             />
-          ))}
-        </Inline>
+          </Stack>
+        </Box>
+        <Stack space="space.100">
+          <Label labelFor="tp-tools-grid">Allowed tools</Label>
+          <Box xcss={toolGridStyles}>
+            {TOOL_OPTIONS.map((n) => (
+              <Checkbox
+                key={n}
+                label={<Code>{n}</Code> as any}
+                isChecked={!!allowed[n]}
+                onChange={(e: any) => {
+                  const checked = e.target.checked;
+                  setAllowed(prev => ({ ...prev, [n]: checked }));
+                }}
+              />
+            ))}
+          </Box>
+          <Inline space="space.100">
+            <Button appearance="subtle" spacing="compact" onClick={selectAll}>Select all</Button>
+            <Button appearance="subtle" spacing="compact" onClick={clearAll}>Clear</Button>
+          </Inline>
+        </Stack>
         <Inline>
           <LoadingButton
             appearance="primary"
             isLoading={creating}
             isDisabled={!newName}
             onClick={create}
-          >Create team</LoadingButton>
+          >
+            Create team
+          </LoadingButton>
         </Inline>
       </Stack>
 
-      <Heading size="small">Existing teams</Heading>
-      {teams === null
-        ? <Spinner />
-        : teams.length === 0
-          ? <Text>No teams yet.</Text>
-          : <DynamicTable
-              head={{ cells: [
-                { key: 'name', content: 'Name', isSortable: true },
+      {hasTeams && (
+        <>
+          <Heading size="small">Existing teams ({teams!.length})</Heading>
+          <DynamicTable
+            head={{
+              cells: [
+                { key: 'name',  content: 'Name' },
                 { key: 'tools', content: 'Allowed tools' },
-                { key: 'action', content: '' },
-              ]}}
-              rows={teams.map((t: any) => ({
+                { key: 'act',   content: '' },
+              ],
+            }}
+            rows={teams!.map((t) => {
+              const visible = t.allowedToolNames.slice(0, TOOLS_VISIBLE);
+              const overflow = t.allowedToolNames.length - visible.length;
+              return {
                 key: t.id,
                 cells: [
                   { key: 'name', content: t.name },
-                  { key: 'tools', content: (t.allowedToolNames ?? []).join(', ') },
-                  { key: 'action', content: <Button onClick={() => remove(t.id)}>Delete</Button> },
+                  {
+                    key: 'tools',
+                    content: (
+                      <Inline space="space.050" shouldWrap>
+                        {visible.map((tool) => (
+                          <Lozenge key={tool} appearance="default">{tool}</Lozenge>
+                        ))}
+                        {overflow > 0 && (
+                          <Lozenge
+                            appearance="default"
+                            
+                            aria-label={`${overflow} more tools: ${t.allowedToolNames.slice(TOOLS_VISIBLE).join(', ')}`}
+                          >
+                            +{overflow} more
+                          </Lozenge>
+                        )}
+                      </Inline>
+                    ),
+                  },
+                  {
+                    key: 'act',
+                    content: (
+                      <Button
+                        appearance="subtle"
+                        spacing="compact"
+                        onClick={() => remove(t.id)}
+                        aria-label={`Delete team ${t.name}`}
+                      >
+                        Delete
+                      </Button>
+                    ),
+                  },
                 ],
-              }))}
-            />
-      }
+              };
+            })}
+          />
+        </>
+      )}
 
-      <Heading size="small">Assign users to a team</Heading>
-      {users === null
-        ? <Spinner />
-        : users.length === 0
-          ? <Text>No users connected yet.</Text>
-          : <DynamicTable
-              head={{ cells: [
+      {hasTeams && (users?.length ?? 0) > 0 && (
+        <>
+          <Heading size="small">Assign users to a team</Heading>
+          <DynamicTable
+            rowsPerPage={20}
+            head={{
+              cells: [
                 { key: 'user', content: 'User' },
                 { key: 'team', content: 'Team' },
-              ]}}
-              rows={users.map((u: any) => ({
-                key: u.id,
-                cells: [
-                  { key: 'user', content: u.display_name ?? u.atlassian_id },
-                  { key: 'team', content: (
-                    <Select
-                      options={[
-                        { label: '— none —', value: '' },
-                        ...((teams ?? []) as any[]).map((t: any) => ({ label: t.name, value: t.id })),
-                      ]}
-                      value={(() => {
-                        const t = (teams ?? []).find((tt: any) => tt.id === u.team_id);
-                        return { label: t?.name ?? '— none —', value: u.team_id ?? '' };
-                      })()}
-                      onChange={(opt: any) => assignUser(u.atlassian_id, opt.value || null)}
-                    />
-                  )},
-                ],
-              }))}
-            />
-      }
+              ],
+            }}
+            rows={users!.map((u) => ({
+              key: u.id,
+              cells: [
+                { key: 'user', content: u.display_name ?? u.atlassian_id },
+                {
+                  key: 'team',
+                  content: (
+                    <Inline space="space.100" alignBlock="center">
+                      <Select
+                        
+                        aria-label={`Team for ${u.display_name ?? u.atlassian_id}`}
+                        options={teamOptions}
+                        value={teamOptions.find((o) => o.value === (u.team_id ?? ''))}
+                        isDisabled={pendingAssignId === u.atlassian_id}
+                        onChange={(o: any) => assignUser(u.atlassian_id, o.value || null)}
+                      />
+                      {savedId === u.atlassian_id && (
+                        <Lozenge appearance="success">Saved</Lozenge>
+                      )}
+                    </Inline>
+                  ),
+                },
+              ],
+            }))}
+          />
+        </>
+      )}
+    </Stack>
+  );
+}
+
+// ─── Billing Tab ───────────────────────────────────────────────────────────────
+
+function BillingTab({ status, err, onReload }: {
+  status: LicenseStatus | null;
+  err: string | null;
+  onReload: () => void;
+}) {
+  if (err) {
+    return (
+      <Stack space="space.400">
+        <Heading size="medium">Subscription & billing</Heading>
+        <ErrorBlock title="Couldn't confirm your license" message={err} onRetry={onReload} />
+      </Stack>
+    );
+  }
+
+  if (!status) {
+    return (
+      <Stack space="space.400">
+        <Heading size="medium">Subscription & billing</Heading>
+        <Inline space="space.100" alignBlock="center">
+          <Spinner size="small" />
+          <Text color="color.text.subtlest">Loading license info…</Text>
+        </Inline>
+      </Stack>
+    );
+  }
+
+  const tier = PLAN_LOZENGE[status.plan];
+
+  return (
+    <Stack space="space.400">
+      <Heading size="medium">Subscription & billing</Heading>
+
+      <Inline space="space.200" alignBlock="center" shouldWrap>
+        <Text color="color.text.subtlest">Current plan</Text>
+        <Lozenge appearance={tier.appearance}>{tier.label}</Lozenge>
+        <Lozenge appearance={status.active ? 'success' : 'removed'}>
+          License {status.active ? 'active' : 'inactive'}
+        </Lozenge>
+        {status.trialEndDate && (
+          <Lozenge
+            appearance="moved"
+            
+            aria-label={`Trial ends on ${formatTrialDate(status.trialEndDate)}`}
+          >
+            Trial ends {formatTrialDate(status.trialEndDate)}
+          </Lozenge>
+        )}
+      </Inline>
+
+      <Heading size="small">Compare plans</Heading>
+
+      <Box xcss={tierGridStyles}>
+        {TIERS.map((t) => {
+          const isCurrent = t.id === status.plan;
+          return (
+            <Box key={t.id} xcss={isCurrent ? [tierCardStyles, tierCardCurrentStyles] : tierCardStyles}>
+              <Stack space="space.200">
+                <Inline space="space.100" alignBlock="center">
+                  <Heading size="small">{t.name}</Heading>
+                  {isCurrent && (
+                    <Lozenge
+                      appearance="inprogress"
+                      
+                      aria-label="Current plan"
+                    >
+                      Current
+                    </Lozenge>
+                  )}
+                </Inline>
+                <Heading size="large">{t.price}</Heading>
+                <Stack space="space.100">
+                  {t.inclusions.map((line) => (
+                    <Text key={line} size="small">{line}</Text>
+                  ))}
+                </Stack>
+                {!isCurrent && t.cta === 'upgrade' && (
+                  <Inline>
+                    <Button appearance="primary">Upgrade</Button>
+                  </Inline>
+                )}
+                {!isCurrent && t.cta === 'contact' && (
+                  <Inline>
+                    <Button>Contact sales</Button>
+                  </Inline>
+                )}
+                {!isCurrent && t.cta === 'downgrade' && (
+                  <Inline>
+                    <Button appearance="subtle">Downgrade</Button>
+                  </Inline>
+                )}
+              </Stack>
+            </Box>
+          );
+        })}
+      </Box>
+
+      <SectionMessage appearance="information" title="Manage your subscription in Atlassian Admin">
+        <Text>Plan changes are made in Atlassian Admin → Apps → JiraLink AI. Upgrades propagate to this page within about six hours.</Text>
+      </SectionMessage>
     </Stack>
   );
 }
@@ -727,6 +1128,25 @@ function TeamProfilesTab() {
 
 export default function AdminPage() {
   const [selected, setSelected] = useState(0);
+  const [license, setLicense] = useState<LicenseStatus | null>(null);
+  const [licenseErr, setLicenseErr] = useState<string | null>(null);
+  const [connectionsCount, setConnectionsCount] = useState<number | null>(null);
+  const [licenseRefresh, setLicenseRefresh] = useState(0);
+
+  useEffect(() => {
+    invoke<LicenseStatus>('getLicenseStatus')
+      .then(setLicense)
+      .catch((e: any) => setLicenseErr(String(e?.message ?? e)));
+  }, [licenseRefresh]);
+
+  useEffect(() => {
+    invoke<PublicConnection[]>('listConnections')
+      .then((c) => setConnectionsCount(c.length))
+      .catch(() => setConnectionsCount(0));
+  }, []);
+
+  const plan: PlanTier = license?.plan ?? 'free';
+  const switchToBilling = useCallback(() => setSelected(4), []);
 
   return (
     <Box padding="space.400">
@@ -739,28 +1159,32 @@ export default function AdminPage() {
           <Tab>Billing</Tab>
         </TabList>
         <TabPanel>
-          <Box paddingBlockStart="space.300">
+          <Box paddingBlockStart="space.600">
             <DashboardTab onSwitchToConnect={() => setSelected(1)} />
           </Box>
         </TabPanel>
         <TabPanel>
-          <Box paddingBlockStart="space.300">
-            <ConnectUserTab />
+          <Box paddingBlockStart="space.600">
+            <ConnectUserTab connectionsCount={connectionsCount} />
           </Box>
         </TabPanel>
         <TabPanel>
-          <Box paddingBlockStart="space.300">
-            <CustomToolsTab />
+          <Box paddingBlockStart="space.600">
+            <CustomToolsTab plan={plan} onUpgrade={switchToBilling} onCompare={switchToBilling} />
           </Box>
         </TabPanel>
         <TabPanel>
-          <Box paddingBlockStart="space.300">
-            <TeamProfilesTab />
+          <Box paddingBlockStart="space.600">
+            <TeamProfilesTab plan={plan} onUpgrade={switchToBilling} onCompare={switchToBilling} />
           </Box>
         </TabPanel>
         <TabPanel>
-          <Box paddingBlockStart="space.300">
-            <BillingTab />
+          <Box paddingBlockStart="space.600">
+            <BillingTab
+              status={license}
+              err={licenseErr}
+              onReload={() => { setLicenseErr(null); setLicenseRefresh(k => k + 1); }}
+            />
           </Box>
         </TabPanel>
       </Tabs>
