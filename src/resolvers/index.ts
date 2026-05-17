@@ -25,6 +25,11 @@ const TOKEN_TTL_MS = 30 * 24 * 3_600_000;
 
 let tablesEnsured: Promise<void> | null = null;
 
+async function ensureTablesOnce(): Promise<void> {
+  if (!tablesEnsured) tablesEnsured = ensureTables();
+  await tablesEnsured;
+}
+
 async function requireAdmin(): Promise<void> {
   const res = await api.asUser().requestJira(
     route`/rest/api/3/mypermissions?permissions=ADMINISTER`
@@ -153,11 +158,13 @@ resolver.define('getLicenseStatus', async ({ context }) => {
 });
 
 resolver.define('listCustomTools', async ({ context }) => {
+  await ensureTablesOnce();
   await requireAdmin();
   return await listCustomTools(requireInstallationId(context));
 });
 
 resolver.define('createCustomTool', async ({ payload, context }) => {
+  await ensureTablesOnce();
   await requireAdmin();
   const p = payload as {
     name: string; description?: string;
@@ -180,6 +187,7 @@ resolver.define('createCustomTool', async ({ payload, context }) => {
 });
 
 resolver.define('deleteCustomTool', async ({ payload, context }) => {
+  await ensureTablesOnce();
   await requireAdmin();
   const { id } = payload as { id: string };
   await deleteCustomTool(requireInstallationId(context), id);
@@ -187,11 +195,13 @@ resolver.define('deleteCustomTool', async ({ payload, context }) => {
 });
 
 resolver.define('listTeamProfiles', async ({ context }) => {
+  await ensureTablesOnce();
   await requireAdmin();
   return await listTeamProfiles(requireInstallationId(context));
 });
 
 resolver.define('createTeamProfile', async ({ payload, context }) => {
+  await ensureTablesOnce();
   await requireAdmin();
   const { name, allowedToolNames } = payload as { name: string; allowedToolNames: string[] };
   if (!name || name.length > 128) throw new Error('name required (≤128 chars)');
@@ -204,6 +214,7 @@ resolver.define('createTeamProfile', async ({ payload, context }) => {
 });
 
 resolver.define('deleteTeamProfile', async ({ payload, context }) => {
+  await ensureTablesOnce();
   await requireAdmin();
   const { id } = payload as { id: string };
   await deleteTeamProfile(requireInstallationId(context), id);
@@ -211,6 +222,7 @@ resolver.define('deleteTeamProfile', async ({ payload, context }) => {
 });
 
 resolver.define('assignUserToTeam', async ({ payload }) => {
+  await ensureTablesOnce();
   await requireAdmin();
   const { atlassianId, teamId } = payload as { atlassianId: string; teamId: string | null };
   await setUserTeam(atlassianId, teamId);
