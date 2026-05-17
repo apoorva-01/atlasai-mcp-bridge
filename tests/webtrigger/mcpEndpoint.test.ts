@@ -1,6 +1,7 @@
 import { handler } from '../../src/webtrigger/mcpEndpoint';
 import { kvs } from '@forge/kvs';
 import { signToken } from '../../src/auth/tokenManager';
+import { issueTokens } from '../../src/storage/oauthTokens';
 
 const SECRET = 'test-secret-at-least-sixteen-chars';
 process.env.MCP_TOKEN_SECRET = SECRET;
@@ -280,5 +281,36 @@ describe('mcpEndpoint.handler', () => {
     const [secondsStr] = res.headers['Retry-After'] as string[];
     expect(Number(secondsStr)).toBeGreaterThan(0);
     expect(Number(secondsStr)).toBeLessThanOrEqual(3600);
+  });
+
+  test('accepts a valid OAuth bearer and exposes only scoped tools', async () => {
+    const { accessToken } = await issueTokens({
+      clientId: 'c-1', userId: 'acc-1', installationId: 'inst-1',
+      scopes: ['jira.read'], accessTtlSeconds: 3600, refreshTtlSeconds: 86400,
+    });
+    const res = await handler({
+      headers: { authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    } as any);
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    const names = body.result.tools.map((t: any) => t.name);
+    expect(names).toContain('jira_search');
+    expect(names).not.toContain('jira_create_issue');
+  });
+
+  test('denies tools/call when scope is missing', async () => {
+    const { accessToken } = await issueTokens({
+      clientId: 'c-1', userId: 'acc-1', installationId: 'inst-1',
+      scopes: ['jira.read'], accessTtlSeconds: 3600, refreshTtlSeconds: 86400,
+    });
+    const res = await handler({
+      headers: { authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({
+        jsonrpc: '2.0', id: 2, method: 'tools/call',
+        params: { name: 'jira_create_issue', arguments: {} },
+      }),
+    } as any);
+    expect(res.statusCode).toBe(403);
   });
 });

@@ -2,7 +2,7 @@ import api from '@forge/api';
 import { confluenceSearch, confluenceSearchTool } from '../../../src/tools/confluence/search';
 
 describe('confluence_search', () => {
-  const user = { id: 'u', installationId: 'i', plan: 'free' as const, teamId: null };
+  const user = { id: 'u', installationId: 'i', plan: 'free' as const, teamId: null, scopes: null };
   beforeEach(() => jest.clearAllMocks());
 
   test('tool descriptor', () => {

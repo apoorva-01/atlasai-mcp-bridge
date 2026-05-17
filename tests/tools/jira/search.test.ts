@@ -2,7 +2,7 @@ import api from '@forge/api';
 import { jiraSearch, jiraSearchTool } from '../../../src/tools/jira/search';
 
 describe('jira_search', () => {
-  const user = { id: 'u', installationId: 'i', plan: 'free' as const, teamId: null };
+  const user = { id: 'u', installationId: 'i', plan: 'free' as const, teamId: null, scopes: null };
 
   beforeEach(() => jest.clearAllMocks());
 

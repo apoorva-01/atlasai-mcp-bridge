@@ -2,7 +2,7 @@ import api from '@forge/api';
 import { confluenceGetPage, confluenceGetPageTool } from '../../../src/tools/confluence/getPage';
 
 describe('confluence_get_page', () => {
-  const user = { id: 'u', installationId: 'i', plan: 'free' as const, teamId: null };
+  const user = { id: 'u', installationId: 'i', plan: 'free' as const, teamId: null, scopes: null };
   beforeEach(() => jest.clearAllMocks());
 
   test('tool descriptor', () => {

@@ -7,7 +7,7 @@ jest.mock('@forge/api', () => ({
   route: (strings: TemplateStringsArray, ...vals: any[]) =>
     strings.reduce((acc, s, i) => acc + s + (vals[i] ?? ''), '')
 }));
-const user = { id: 'u1', installationId: 'i1', plan: 'standard' as const, teamId: null };
+const user = { id: 'u1', installationId: 'i1', plan: 'standard' as const, teamId: null, scopes: null };
 beforeEach(() => mockRequestJira.mockReset());
 
 it('PUTs to /rest/api/3/issue/{key} with the fields payload', async () => {

@@ -17,7 +17,7 @@ describe('userContext.resolveUserFromToken', () => {
 
     const user = await resolveUserFromToken(token, SECRET);
     expect(user).toEqual({
-      id: 'acc-1', installationId: 'inst-1', plan: 'free', teamId: null
+      id: 'acc-1', installationId: 'inst-1', plan: 'free', teamId: null, scopes: null
     });
   });
 

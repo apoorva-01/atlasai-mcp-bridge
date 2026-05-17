@@ -1,4 +1,4 @@
-import { resolveUserFromToken } from '../auth/userContext';
+import { resolveUserFromToken, resolveUserFromOAuth } from '../auth/userContext';
 import { checkRateLimit } from '../storage/rateLimiter';
 import { findTool, getToolsForUser } from '../tools/registry';
 import { mcpResult, mcpError, parseRequest, HttpResponse } from './mcpProtocol';
@@ -28,7 +28,8 @@ export async function handler(event: WebtriggerEvent): Promise<HttpResponse> {
   const token = extractToken(event);
   if (!token) return mcpError(401, 'Missing token');
 
-  const user = await resolveUserFromToken(token, secret);
+  let user = await resolveUserFromOAuth(token);
+  if (!user) user = await resolveUserFromToken(token, secret);
   if (!user) return mcpError(401, 'Invalid or expired token');
 
   // Refresh the installation plan from the runtime license (if Forge gave us one).
@@ -60,7 +61,7 @@ export async function handler(event: WebtriggerEvent): Promise<HttpResponse> {
       });
 
     case 'tools/list': {
-      const tools = await getToolsForUser(user);
+      const tools = await getToolsForUser(user, user.scopes ?? undefined);
       return mcpResult(req.id, {
         tools: tools.map(t => ({
           name: t.name,
@@ -85,6 +86,17 @@ export async function handler(event: WebtriggerEvent): Promise<HttpResponse> {
           inputSummary: '', resultStatus: 'denied', durationMs: 0,
         });
         return mcpError(403, `Tool '${name}' requires the ${tool.requiredPlan} plan`, req.id);
+      }
+
+      if (user.scopes !== null) {
+        const missing = tool.requiredScopes.filter((s) => !user.scopes!.includes(s));
+        if (missing.length > 0) {
+          await writeAuditRow({
+            userId: user.id, toolName: name, mcpMethod: 'tools/call',
+            inputSummary: '', resultStatus: 'denied', durationMs: 0,
+          });
+          return mcpError(403, `Tool '${name}' requires scope(s): ${missing.join(', ')}`, req.id);
+        }
       }
 
       const t0 = Date.now();

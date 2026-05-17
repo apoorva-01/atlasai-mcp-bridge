@@ -6,7 +6,7 @@ jest.mock('@forge/api', () => ({
   default: { asApp: () => ({ requestJira: mockRequestJira }) },
   route: (s: TemplateStringsArray, ...v: any[]) => s.reduce((a, x, i) => a + x + (v[i] ?? ''), ''),
 }));
-const user = { id: 'u1', installationId: 'i1', plan: 'standard' as const, teamId: null };
+const user = { id: 'u1', installationId: 'i1', plan: 'standard' as const, teamId: null, scopes: null };
 beforeEach(() => mockRequestJira.mockReset());
 
 it('GETs /rest/servicedeskapi/request and returns a summary list', async () => {
