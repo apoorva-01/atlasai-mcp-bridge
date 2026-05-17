@@ -6,6 +6,7 @@ export default function ConnectUser() {
   const [users, setUsers] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
   const [token, setToken] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
 
   async function search() {
     setSearching(true);
@@ -18,8 +19,13 @@ export default function ConnectUser() {
   }
 
   async function connect(u: any) {
-    const { token: t } = await api.connectUser(u.accountId, u.displayName, u.emailAddress ?? '');
-    setToken(t);
+    setErr(null);
+    try {
+      const { token: t } = await api.connectUser(u.accountId, u.displayName, u.emailAddress ?? '');
+      setToken(t);
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    }
   }
 
   return (
@@ -42,11 +48,14 @@ export default function ConnectUser() {
         ))}
       </ul>
 
+      {err && <p style={{ color: 'crimson' }}>Failed: {err}</p>}
+
       {token && (
         <div style={{ marginTop: 24, padding: 16, background: '#f4f5f7' }}>
           <h3>Personal MCP token</h3>
           <p>
-            Step 1: get your web trigger URL by running <code>forge webtrigger -f mcpEndpoint</code> in your terminal.
+            <strong>Step 1:</strong> get your web trigger URL. Run <code>forge webtrigger</code> from
+            your terminal and select <code>mcp-endpoint</code> when prompted.
           </p>
           <p>
             Step 2: paste the URL plus this token into Claude Desktop config:
