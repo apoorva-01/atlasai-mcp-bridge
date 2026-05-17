@@ -9,8 +9,15 @@ import { ensureTables } from '../../storage/userConnections';
 import { resolveInstallationId } from './installationId';
 
 interface AuthorizeEvent {
-  queryParameters?: Record<string, string[] | undefined>;
+  queryParameters?: Record<string, string | string[] | undefined>;
   context?: { installContext?: string };
+}
+
+function getQ(q: Record<string, string | string[] | undefined>, k: string): string | undefined {
+  const v = q[k];
+  if (typeof v === 'string') return v;
+  if (Array.isArray(v)) return v[0];
+  return undefined;
 }
 
 export interface PendingAuthorize {
@@ -28,12 +35,12 @@ export async function handler(event: AuthorizeEvent): Promise<HttpResponse> {
   await ensureTables();
 
   const q = event.queryParameters ?? {};
-  const clientId = q.client_id?.[0];
-  const redirectUri = q.redirect_uri?.[0];
-  const state = q.state?.[0] ?? '';
-  const scopeRaw = q.scope?.[0] ?? '';
-  const codeChallenge = q.code_challenge?.[0];
-  const codeChallengeMethod = q.code_challenge_method?.[0];
+  const clientId = getQ(q, 'client_id');
+  const redirectUri = getQ(q, 'redirect_uri');
+  const state = getQ(q, 'state') ?? '';
+  const scopeRaw = getQ(q, 'scope') ?? '';
+  const codeChallenge = getQ(q, 'code_challenge');
+  const codeChallengeMethod = getQ(q, 'code_challenge_method');
 
   if (!clientId || !redirectUri || !codeChallenge) {
     return htmlError('Missing required parameter');

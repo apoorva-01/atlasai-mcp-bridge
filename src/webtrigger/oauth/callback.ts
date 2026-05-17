@@ -7,14 +7,21 @@ import { mintAuthCode } from '../../oauth/authCodes';
 import type { PendingAuthorize } from './authorize';
 
 interface CallbackEvent {
-  queryParameters?: Record<string, string[] | undefined>;
+  queryParameters?: Record<string, string | string[] | undefined>;
+}
+
+function getQ(q: Record<string, string | string[] | undefined>, k: string): string | undefined {
+  const v = q[k];
+  if (typeof v === 'string') return v;
+  if (Array.isArray(v)) return v[0];
+  return undefined;
 }
 
 export async function handler(event: CallbackEvent): Promise<HttpResponse> {
   const q = event.queryParameters ?? {};
-  const upstreamCode = q.code?.[0];
-  const stateParam = q.state?.[0] ?? '';
-  const errorParam = q.error?.[0];
+  const upstreamCode = getQ(q, 'code');
+  const stateParam = getQ(q, 'state') ?? '';
+  const errorParam = getQ(q, 'error');
 
   if (errorParam) {
     return htmlError(`Atlassian denied authorization: ${errorParam}`);
