@@ -1,6 +1,7 @@
 import { HttpResponse } from '../mcpProtocol';
 import { registerClient } from '../../storage/oauthClients';
 import { ensureTables } from '../../storage/userConnections';
+import { resolveInstallationId } from './installationId';
 
 interface RegisterEvent {
   body: string;
@@ -25,11 +26,7 @@ export async function handler(event: RegisterEvent): Promise<HttpResponse> {
     }
   }
 
-  const ari = event.context?.installContext;
-  if (typeof ari !== 'string' || !ari.startsWith('ari:cloud:jira::site/')) {
-    return json(500, { error: 'server_error', error_description: 'Missing installContext' });
-  }
-  const installationId = ari.replace('ari:cloud:jira::site/', '');
+  const installationId = resolveInstallationId(event);
 
   const { clientId, clientSecret } = await registerClient({
     clientName,

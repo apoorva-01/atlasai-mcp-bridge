@@ -6,6 +6,7 @@ import { getCachedPlan } from '../../billing/planCache';
 import { buildAtlassianAuthorizeUrl } from '../../oauth/atlassian3lo';
 import { randomBytes } from 'crypto';
 import { ensureTables } from '../../storage/userConnections';
+import { resolveInstallationId } from './installationId';
 
 interface AuthorizeEvent {
   queryParameters?: Record<string, string[] | undefined>;
@@ -48,11 +49,7 @@ export async function handler(event: AuthorizeEvent): Promise<HttpResponse> {
     return htmlError('redirect_uri not registered for this client');
   }
 
-  const ari = event.context?.installContext;
-  if (typeof ari !== 'string' || !ari.startsWith('ari:cloud:jira::site/')) {
-    return htmlError('Missing installContext');
-  }
-  const installationId = ari.replace('ari:cloud:jira::site/', '');
+  const installationId = resolveInstallationId(event);
 
   const requested = parseScopeString(scopeRaw);
   const plan = (await getCachedPlan(installationId)) ?? 'free';
