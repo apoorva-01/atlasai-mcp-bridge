@@ -1079,6 +1079,66 @@ function TeamProfilesTab({
 
 // ─── Billing Tab ───────────────────────────────────────────────────────────────
 
+function PlanOverridePanel({ current, onApplied }: { current: PlanTier; onApplied: () => void }) {
+  const [target, setTarget] = useState<PlanTier>(current);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function apply() {
+    setSaving(true); setErr(null);
+    try {
+      await invoke('setPlanOverride', { plan: target });
+      onApplied();
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <SectionMessage appearance="warning" title="Plan override (admin / testing)">
+      <Stack space="space.200">
+        <Text>
+          Forge UI Kit's license context doesn't expose <Code>edition</Code> yet, so the
+          plan is forced to <Code>free</Code> until a Marketplace purchase lands. Override
+          the cached plan here to unlock Custom Tools and Team Profiles for testing. The
+          override is per-installation and persists until the next license-derived refresh
+          (about six hours after Marketplace edition data flows through).
+        </Text>
+        <Inline space="space.100" alignBlock="end">
+          <Box xcss={xcss({ width: '200px' })}>
+            <Label labelFor="plan-override">Set plan to</Label>
+            <Select
+              inputId="plan-override"
+              options={[
+                { label: 'Free',       value: 'free' },
+                { label: 'Standard',   value: 'standard' },
+                { label: 'Pro',        value: 'pro' },
+                { label: 'Enterprise', value: 'enterprise' },
+              ]}
+              value={{
+                label: PLAN_LOZENGE[target].label,
+                value: target,
+              }}
+              onChange={(opt: any) => setTarget(opt.value as PlanTier)}
+            />
+          </Box>
+          <LoadingButton
+            appearance="primary"
+            isLoading={saving}
+            isDisabled={target === current}
+            onClick={apply}
+          >
+            Apply override
+          </LoadingButton>
+        </Inline>
+        {err && <Text>Failed: {err}</Text>}
+      </Stack>
+    </SectionMessage>
+  );
+}
+
 function BillingTab({ status, err, onReload }: {
   status: LicenseStatus | null;
   err: string | null;
@@ -1168,6 +1228,8 @@ function BillingTab({ status, err, onReload }: {
       <SectionMessage appearance="information" title="Manage your subscription in Atlassian Admin">
         <Text>Plan changes are made in Atlassian Admin → Apps → JiraLink AI. Upgrades propagate to this page within about six hours.</Text>
       </SectionMessage>
+
+      <PlanOverridePanel current={status.plan} onApplied={onReload} />
     </Stack>
   );
 }

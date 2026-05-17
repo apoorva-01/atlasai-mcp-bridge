@@ -145,14 +145,18 @@ resolver.define('disconnectUser', async ({ payload }) => {
 resolver.define('getLicenseStatus', async ({ context }) => {
   await requireAdmin();
   const license = (context as any).license as ForgeLicense | undefined;
-  const plan = resolvePlanFromLicense(license);
+  const licensePlan = resolvePlanFromLicense(license);
   const ari = (context as any).installContext;
   const installationId = typeof ari === 'string'
     ? ari.replace('ari:cloud:jira::site/', '')
     : null;
 
-  if (installationId) {
-    await setCachedPlan(installationId, plan);
+  const cachedPlan = installationId ? await getCachedPlan(installationId) : null;
+  const editionKnown = typeof license?.edition === 'string' && license.edition.length > 0;
+  const plan = editionKnown ? licensePlan : (cachedPlan ?? licensePlan);
+
+  if (installationId && editionKnown) {
+    await setCachedPlan(installationId, licensePlan);
   }
 
   return {
@@ -161,8 +165,19 @@ resolver.define('getLicenseStatus', async ({ context }) => {
     type: license?.type ?? null,
     edition: license?.edition ?? null,
     trialEndDate: license?.trialEndDate ?? null,
-    cachedPlan: installationId ? await getCachedPlan(installationId) : null,
+    cachedPlan,
   };
+});
+
+resolver.define('setPlanOverride', async ({ payload, context }) => {
+  await requireAdmin();
+  const { plan } = payload as { plan: 'free' | 'standard' | 'pro' | 'enterprise' };
+  if (!['free', 'standard', 'pro', 'enterprise'].includes(plan)) {
+    throw new Error(`Invalid plan: ${plan}`);
+  }
+  const installationId = requireInstallationId(context);
+  await setCachedPlan(installationId, plan);
+  return { ok: true, plan };
 });
 
 resolver.define('listCustomTools', async ({ context }) => {
