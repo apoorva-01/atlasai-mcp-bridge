@@ -6,7 +6,7 @@ export interface McpRequest {
 
 export interface HttpResponse {
   statusCode: number;
-  headers: Record<string, string>;
+  headers: Record<string, string[]>;
   body: string;
 }
 
@@ -26,7 +26,7 @@ export function parseRequest(raw: string): McpRequest | null {
 export function mcpResult(id: string | number | null, result: unknown): HttpResponse {
   return {
     statusCode: 200,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': ['application/json'] },
     body: JSON.stringify({ jsonrpc: '2.0', id, result })
   };
 }
@@ -55,7 +55,7 @@ export function mcpError(
   }
   return {
     statusCode: httpStatus,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': ['application/json'] },
     body: JSON.stringify({ jsonrpc: '2.0', id, error: { code: errorCode, message } })
   };
 }
