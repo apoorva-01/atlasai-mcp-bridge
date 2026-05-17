@@ -12,20 +12,9 @@ export async function createUserConnection(args: {
   tokenHash: string;
   tokenExpiry: number;
   planTier?: 'free' | 'standard' | 'pro' | 'enterprise';
-}): Promise<UserConnectionRow> {
-  const row: UserConnectionRow = {
-    id: randomUUID(),
-    atlassian_id: args.atlassianId,
-    display_name: args.displayName,
-    email: args.email,
-    token_hash: args.tokenHash,
-    token_expiry: args.tokenExpiry,
-    plan_tier: args.planTier ?? 'free',
-    team_id: null,
-    is_active: true,
-    created_at: Date.now(),
-    last_active: null,
-  };
+}): Promise<void> {
+  const id = randomUUID();
+  const created_at = Date.now();
 
   await sql
     .prepare(
@@ -38,19 +27,17 @@ export async function createUserConnection(args: {
          is_active = TRUE`
     )
     .bindParams(
-      row.id,
-      row.atlassian_id,
-      row.display_name,
-      row.email,
-      row.token_hash,
-      row.token_expiry,
-      row.plan_tier,
-      row.is_active,
-      row.created_at
+      id,
+      args.atlassianId,
+      args.displayName,
+      args.email,
+      args.tokenHash,
+      args.tokenExpiry,
+      args.planTier ?? 'free',
+      true,
+      created_at
     )
     .execute();
-
-  return row;
 }
 
 export async function listUserConnections(): Promise<UserConnectionRow[]> {

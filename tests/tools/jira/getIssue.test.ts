@@ -92,4 +92,30 @@ describe('jira_get_issue', () => {
     const result = await jiraGetIssue({ issueKey: 'NOPE-1' }, user);
     expect(result.isError).toBe(true);
   });
+
+  test('extracts plain text from ADF comment body', async () => {
+    const adfBody = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [
+          { type: 'text', text: 'Hello ' },
+          { type: 'text', text: 'world' }
+        ]}
+      ]
+    };
+    const mockRequest = jest.fn().mockResolvedValue({
+      json: () => Promise.resolve({
+        key: 'AUTH-3',
+        fields: {
+          summary: 's', description: '', status: { name: 'Open' },
+          assignee: null, reporter: null, priority: null,
+          comment: { comments: [{ author: { displayName: 'Alice' }, body: adfBody, created: '2026-01-01' }] }
+        }
+      })
+    });
+    (api.asApp as jest.Mock).mockReturnValue({ requestJira: mockRequest });
+
+    const result = await jiraGetIssue({ issueKey: 'AUTH-3' }, user);
+    expect(result.content[0].text).toContain('Hello world');
+  });
 });

@@ -1,7 +1,7 @@
 import api, { route } from '@forge/api';
 import { ToolDefinition, ToolResult } from '../types';
 import { UserContext } from '../../auth/userContext';
-import { stripHtml } from '../util';
+import { stripHtml, extractAdfText } from '../util';
 
 export async function jiraGetIssue(
   input: { issueKey: string },
@@ -19,9 +19,12 @@ export async function jiraGetIssue(
   }
 
   const f = data.fields;
-  const comments = (f.comment?.comments ?? []).slice(-10).map((c: any) =>
-    `  - [${c.created}] ${c.author?.displayName ?? '?'}: ${typeof c.body === 'string' ? c.body : JSON.stringify(c.body)}`
-  );
+  const comments = (f.comment?.comments ?? []).slice(-10).map((c: any) => {
+    const author = c.author?.displayName ?? '?';
+    const created = c.created ?? '';
+    const text = extractAdfText(c.body);
+    return `  - [${created}] ${author}: ${text}`;
+  });
 
   const renderedDesc = data.renderedFields?.description;
   const description = typeof renderedDesc === 'string'
