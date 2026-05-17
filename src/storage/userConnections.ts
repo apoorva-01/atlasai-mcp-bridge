@@ -83,6 +83,24 @@ export async function ensureTables(): Promise<void> {
         INDEX (installation_id)
       )
     `)
+    .enqueue('v010_create_oauth_tokens', `
+      CREATE TABLE IF NOT EXISTS oauth_tokens (
+        id                VARCHAR(36)  PRIMARY KEY,
+        access_token_hash VARCHAR(64)  NOT NULL UNIQUE,
+        refresh_token_hash VARCHAR(64) UNIQUE,
+        client_id         VARCHAR(64)  NOT NULL,
+        user_id           VARCHAR(128) NOT NULL,
+        installation_id   VARCHAR(64)  NOT NULL,
+        scopes_json       TEXT         NOT NULL,
+        access_expires_at BIGINT       NOT NULL,
+        refresh_expires_at BIGINT,
+        revoked           TINYINT(1)   NOT NULL DEFAULT 0,
+        created_at        BIGINT       NOT NULL,
+        INDEX (access_token_hash),
+        INDEX (refresh_token_hash),
+        INDEX (user_id)
+      )
+    `)
     .run();
 }
 
