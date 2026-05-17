@@ -39,6 +39,36 @@ export async function ensureTables(): Promise<void> {
         INDEX (created_at)
       )
     `)
+    .enqueue('v004_create_custom_tools', `
+      CREATE TABLE IF NOT EXISTS custom_tools (
+        id              VARCHAR(36)  PRIMARY KEY,
+        installation_id VARCHAR(64)  NOT NULL,
+        name            VARCHAR(64)  NOT NULL,
+        description     TEXT,
+        handler_type    VARCHAR(32)  NOT NULL,
+        config_json     TEXT         NOT NULL,
+        required_plan   VARCHAR(16)  NOT NULL DEFAULT 'pro',
+        enabled         TINYINT(1)   NOT NULL DEFAULT 1,
+        created_by      VARCHAR(128),
+        created_at      BIGINT       NOT NULL,
+        UNIQUE (installation_id, name),
+        INDEX (installation_id, enabled)
+      )
+    `)
+    .enqueue('v005_create_team_profiles', `
+      CREATE TABLE IF NOT EXISTS team_profiles (
+        id                       VARCHAR(36)  PRIMARY KEY,
+        installation_id          VARCHAR(64)  NOT NULL,
+        name                     VARCHAR(128) NOT NULL,
+        allowed_tool_names_json  TEXT,
+        created_at               BIGINT       NOT NULL,
+        UNIQUE (installation_id, name)
+      )
+    `)
+    .enqueue('v006_add_team_id_index_to_user_connections', `
+      ALTER TABLE user_connections
+        ADD INDEX idx_team (team_id)
+    `)
     .run();
 }
 
