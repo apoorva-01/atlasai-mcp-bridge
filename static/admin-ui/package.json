@@ -7,6 +7,8 @@
     "dev": "vite"
   },
   "dependencies": {
+    "@atlaskit/primitives": "^13.0.0",
+    "@atlaskit/tokens": "^1.0.0",
     "@atlaskit/button": "^20.0.0",
     "@atlaskit/code": "^15.0.0",
     "@atlaskit/css-reset": "^7.0.0",
