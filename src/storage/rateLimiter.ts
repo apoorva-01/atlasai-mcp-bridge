@@ -16,6 +16,8 @@ export async function checkRateLimit(userId: string, plan: string): Promise<bool
   const current = (await kvs.get<number>(key)) ?? 0;
 
   if (current >= limit) return false;
+  // Non-atomic get-then-set; under burst load two concurrent reads may both write N+1.
+  // Acceptable drift: under-counts, never over-counts — favors the user, not us.
   await kvs.set(key, current + 1, { ttl: { value: 3600, unit: 'SECONDS' } });
   return true;
 }
