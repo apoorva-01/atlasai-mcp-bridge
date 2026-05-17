@@ -3,7 +3,7 @@
 // and sql.executeRaw(query) for parameterless queries.
 import { sql } from '@forge/sql';
 import { randomUUID } from 'crypto';
-import { UserConnectionRow } from './schema';
+import { UserConnectionRow, PublicUserConnection } from './schema';
 
 export async function createUserConnection(args: {
   atlassianId: string;
@@ -64,6 +64,30 @@ export async function listUserConnections(): Promise<UserConnectionRow[]> {
     )
     .execute();
   return result.rows as UserConnectionRow[];
+}
+
+export async function listPublicUserConnections(): Promise<PublicUserConnection[]> {
+  // Project: exclude token_hash and token_expiry from the wire
+  const result = await sql.prepare<PublicUserConnection>(`
+    SELECT id, atlassian_id, display_name, email,
+           plan_tier, team_id, is_active, created_at, last_active
+    FROM user_connections
+    WHERE is_active = TRUE
+    ORDER BY created_at DESC
+  `).execute();
+  return result.rows;
+}
+
+export async function findUserConnectionByAtlassianId(
+  atlassianId: string
+): Promise<UserConnectionRow | null> {
+  const result = await sql.prepare<UserConnectionRow>(`
+    SELECT id, atlassian_id, display_name, email, token_hash, token_expiry,
+           plan_tier, team_id, is_active, created_at, last_active
+    FROM user_connections
+    WHERE atlassian_id = ?
+  `).bindParams(atlassianId).execute();
+  return result.rows[0] ?? null;
 }
 
 export async function deactivateUserConnection(atlassianId: string): Promise<void> {

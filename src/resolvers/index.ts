@@ -4,21 +4,23 @@ import { kvs } from '@forge/kvs';
 import { signToken, hashToken } from '../auth/tokenManager';
 import {
   createUserConnection,
-  listUserConnections,
+  listPublicUserConnections,
+  findUserConnectionByAtlassianId,
 } from '../storage/userConnections';
 
 const resolver = new Resolver();
 const TOKEN_TTL_MS = 30 * 24 * 3_600_000;
 
 resolver.define('listConnections', async () => {
-  return await listUserConnections();
+  return await listPublicUserConnections();
 });
 
 resolver.define('searchJiraUsers', async ({ payload }) => {
-  const q = encodeURIComponent((payload as { query?: string }).query ?? '');
-  const res = await api
-    .asApp()
-    .requestJira(route`/rest/api/3/user/search?query=${q}&maxResults=10`);
+  const q = String((payload as any)?.query ?? '').trim().slice(0, 100);
+  if (q.length === 0) return [];
+  const res = await api.asApp().requestJira(
+    route`/rest/api/3/user/search?query=${encodeURIComponent(q)}&maxResults=10` as any
+  );
   return await res.json();
 });
 
@@ -28,11 +30,11 @@ resolver.define('connectUser', async ({ payload, context }) => {
     displayName: string;
     email: string;
   };
-  const installationId =
-    (context as { installContext?: string }).installContext?.replace(
-      'ari:cloud:jira::site/',
-      ''
-    ) ?? 'unknown';
+  const ari = (context as any).installContext;
+  if (typeof ari !== 'string' || !ari.startsWith('ari:cloud:jira::site/')) {
+    throw new Error('Cannot resolve installation context — refusing to issue token');
+  }
+  const installationId = ari.replace('ari:cloud:jira::site/', '');
   const SECRET = process.env.MCP_TOKEN_SECRET ?? 'unset-secret-fail-closed';
 
   const expiry = Date.now() + TOKEN_TTL_MS;
@@ -41,6 +43,11 @@ resolver.define('connectUser', async ({ payload, context }) => {
     SECRET
   );
   const tokenHash = hashToken(token);
+
+  const existing = await findUserConnectionByAtlassianId(atlassianId);
+  if (existing) {
+    await kvs.delete(`user_token:${existing.token_hash}`);
+  }
 
   await createUserConnection({
     atlassianId,
